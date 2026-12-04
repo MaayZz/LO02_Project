@@ -1,5 +1,30 @@
-# Projet LO02 - Schotten Totten
+# Projet LO02 : Schotten Totten
 
-## Organisation des sources (`src/`)
-- **Membre 1 (Moteur, Plateau & Arbitrage)** : `Partie.java`, `Plateau.java`, `Borne.java`, `Combinaison.java`, `VisiteurBorne.java`, `EvaluateurClassique.java`, `EvaluateurColinMaillard.java`, `GestionnaireSauvegarde.java`
-- **Membre 2 (Cartes, Tactiques, IA & Vue)** : `Carte.java`, `Couleur.java`, `Joueur.java`, `IA.java`, `VueConsole.java`
+Ce projet est une adaptation en Java du jeu de cartes Schotten Totten realisee dans le cadre de l'UE LO02 a l'UTT.
+
+Le jeu se joue a deux (joueurs humains ou joueurs virtuels) et reprend les regles de base, les variantes (comme la variante tactique), l'ajout de cartes d'extension ainsi que la sauvegarde et le chargement d'une partie. L'application fonctionne d'abord en ligne de commande puis avec une interface graphique basee sur le patron MVC.
+
+Les consignes completes du projet sont disponibles ici : [Sujet du projet (PDF)](doc/PROJET_LO02_A26.pdf).
+
+## Repartition du travail (`src/`)
+
+- **Etudiant 1 (Moteur, Plateau et Arbitrage)** : `Partie.java`, `Manche.java`, `Parametre.java`, `Plateau.java`, `Borne.java`, `Combinaison.java`, `VisiteurBorne.java`, `EvaluateurClassique.java`, `EvaluateurColinMaillard.java`, `GestionnaireSauvegarde.java`
+- **Etudiant 2 (Cartes, Tactiques, Main, Pioche, Joueurs, IA et Vue console)** : `Couleur.java`, `Carte.java`, `Clan.java`, `CapaciteTactique.java`, `Tactique.java`, `Main.java`, `Pioche.java`, `Joueur.java`, `Physique.java`, `Virtuel.java`, `Strategie.java`, `Aleatoire.java`, `Simple.java`, `VueConsole.java`
+
+## Diagrammes UML
+
+### Diagramme de classes
+
+![Diagramme de classes](doc/diagramme_classes.png)
+
+### Diagramme de sequence
+
+![Diagramme de sequence](doc/diagramme_sequence.png)
+
+## Compilation
+
+Pour compiler les fichiers Java dans le dossier `bin` :
+
+```bash
+javac -d bin src/*.java
+```

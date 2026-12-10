@@ -7,7 +7,7 @@ public class Plateau implements Serializable {
     private static final long serialVersionUID = 1L; // identifiant qui permet de recharger la partie apres avoir sauvgarder la partie 
     public static final int NOMBRE_BORNES = 9;
 
-    private final List<Borne> bornes; // on definit nos 9 bornes comme etant une seule liste 
+    private final List<Borne> bornes; // on definit nos 9 bornes dans une liste 
 
     public Plateau() {
         this.bornes = new ArrayList<>(NOMBRE_BORNES);

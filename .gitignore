@@ -5,3 +5,9 @@ bin/
 .project
 .classpath
 *.ser
+
+# Bouchons locaux temporaires (ne pas pousser sur GitHub)
+src/Couleur.java
+src/Carte.java
+src/Joueur.java
+export_lo02.txt

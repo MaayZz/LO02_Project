@@ -6,7 +6,7 @@ import java.util.List;
 public class Borne implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    private final int numero; // 1 a 9
+    private final int numero; // 1 a 9 qui identifie la borne
     private int capaciteMax; // 3 carte par defaut, 4 avec Combat de Boue
     private final List<Carte> cartesJoueur1; // main associee au joueur1
     private final List<Carte> cartesJoueur2; // main associee au joueur2
@@ -49,7 +49,7 @@ public class Borne implements Serializable {
         if (estRevendiquee()) {
             throw new IllegalStateException("Impossible d'activer Combat de Boue sur une borne deja revendiquee.");
         }
-        this.capaciteMax = 4; // on initialise le nombre de carte dans la main a 4 au maximum
+        this.capaciteMax = 4; // on initialise le nombre de carte sur la borne a 4 au maximum
     }
 
     public void revendiquer(Joueur gagnant) {

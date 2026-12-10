@@ -9,29 +9,35 @@ public class Parametre implements Serializable {
     private boolean modeExtension;
 
     private Parametre() {
-        // TODO: Initialiser les parametres par defaut (variante et extension desactivees au depart).
+        this.activerVariante = false;
+        this.modeExtension = false;
     }
 
     public static Parametre getParametre() {
-        // TODO: Retourner l'instance unique (patron Singleton), en la creant si elle est null.
-        return null;
+        if (parametrePartie == null) {
+            parametrePartie = new Parametre();
+        }
+        return parametrePartie;
     }
 
     public boolean estVarianteActive() {
-        // TODO: Retourner true si la variante tactique est activee.
         return activerVariante;
     }
 
     public void setActiverVariante(boolean activerVariante) {
-        // TODO: Mettre a jour l'activation de la variante tactique.
+        this.activerVariante = activerVariante;
     }
 
     public boolean estExtensionActive() {
-        // TODO: Retourner true si les cartes d'extension sont activees.
         return modeExtension;
     }
 
     public void setModeExtension(boolean modeExtension) {
-        // TODO: Mettre a jour l'activation du mode extension.
+       this.modeExtension = modeExtension;
+    }
+
+    private Object readResolve() { // Assure que la sérialisation ne crée pas de nouvelle instance
+        parametrePartie = this;
+        return parametrePartie;
     }
 }

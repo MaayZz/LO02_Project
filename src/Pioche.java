@@ -37,7 +37,10 @@ public class Pioche implements Serializable {
         List<Carte> liste = new ArrayList<>(10);
         liste.add(new Tactique(CapaciteTactique.JOKER));
         for (CapaciteTactique capacite : CapaciteTactique.values()) {
-            liste.add(new Tactique(capacite));
+            if (capacite != (CapaciteTactique.JOKER)){
+               liste.add(new Tactique(capacite)); 
+            }
+            
         }
         Pioche pioche = new Pioche(liste);
         pioche.melanger();

@@ -6,7 +6,7 @@ import java.util.List;
 public class Main implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    private final List<Carte> cartes;
+    private final List<Carte> cartes; // la liste de cartes que le joueur a en main
 
     public Main() {
         this.cartes = new ArrayList<>();

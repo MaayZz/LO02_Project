@@ -111,7 +111,7 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
 
     private List<Integer> getValeursClanDisponibles(List<Carte> cartesVisibles) {
         List<Integer> toutesValeurs = new ArrayList<>();
-        for (Couleur couleur : Couleur.values()) { // on parcourt toutes les couleurs pour ajouter les valeurs de 1 à 9 pour chaque couleur
+        for (int i= 0; i < Couleur.values().length; i++) { // on parcourt toutes les couleurs pour ajouter les valeurs de 1 à 9 pour chaque couleur
             for (int v = 1; v <= 9; v++) {
                 toutesValeurs.add(v); // on ajoute la valeur v pour chaque couleur
             }

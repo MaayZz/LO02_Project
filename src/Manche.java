@@ -1,96 +1,345 @@
 import java.io.Serializable;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
+/**
+ * Gère le déroulement complet d'une manche de Schotten Totten :
+ * tours de jeu, pose de cartes Clan et Tactiques, revendications de bornes et victoire.
+ */
 public class Manche implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    private final int numeroManche;
     private final Joueur joueur1;
     private final Joueur joueur2;
-    private Joueur joueurCourant;
     private final Plateau plateau;
     private final Pioche piocheClan;
     private final Pioche piocheTactique;
-    private final List<Carte> defausse;
-    private final VisiteurBorne evaluateurClassique;
-    private final VisiteurBorne evaluateurColinMaillard;
-    private transient VueConsole vue;
 
-    public Manche(int numeroManche, Joueur joueur1, Joueur joueur2, VueConsole vue) {
-        // TODO: Valider les arguments, initialiser plateau, piocheClan (Pioche.creerPiocheClan()), piocheTactique (si variante active), defausse, evaluateurs et joueurCourant.
-        this.numeroManche = numeroManche;
+    private VisiteurBorne evaluateurActif; // Évaluateur de bornes actuellement utilisé (peut changer avec certaines cartes Tactiques)
+    private int indexJoueurCourant; // 1 pour joueur1, 2 pour joueur2
+    private Joueur vainqueur; // null si la manche n'est pas encore terminée, sinon le joueur qui a gagné
+
+    public Manche(Joueur joueur1, Joueur joueur2, Plateau plateau,
+                  Pioche piocheClan, Pioche piocheTactique,
+                  VisiteurBorne evaluateurInitial, int premierJoueur) {
+        if (joueur1 == null || joueur2 == null || plateau == null
+                || piocheClan == null || piocheTactique == null || evaluateurInitial == null) {
+            throw new IllegalArgumentException("Aucun paramètre de la manche ne peut être null.");
+        }
+        if (premierJoueur != 1 && premierJoueur != 2) {
+            throw new IllegalArgumentException("Le premier joueur doit être 1 ou 2.");
+        }
         this.joueur1 = joueur1;
         this.joueur2 = joueur2;
-        this.joueurCourant = joueur1;
-        this.plateau = new Plateau();
-        this.piocheClan = Pioche.creerPiocheClan();
-        this.piocheTactique = new Pioche();
-        this.defausse = new ArrayList<>();
-        this.evaluateurClassique = new EvaluateurClassique();
-        this.evaluateurColinMaillard = new EvaluateurColinMaillard();
-        this.vue = vue;
+        this.plateau = plateau;
+        this.piocheClan = piocheClan;
+        this.piocheTactique = piocheTactique;
+        this.evaluateurActif = evaluateurInitial;
+        this.indexJoueurCourant = premierJoueur;
+        this.vainqueur = null;
     }
 
-    public void distribuerCarte() {
-        // TODO: Distribuer 6 cartes Clan a chaque joueur en mode classique, ou 7 cartes Clan si la variante tactique est active (Parametre.getParametre().estVarianteActive()).
+    /**
+     * Initialise une nouvelle manche en distribuant les mains de départ
+     * (6 cartes par joueur en mode classique, 7 si la pioche tactique est utilisée).
+     */
+    public void initialiserMains(int nbCartesInitiales) {
+        for (int i = 0; i < nbCartesInitiales; i++) {
+            if (!piocheClan.estVide()) {
+                joueur1.ajouterCarte(piocheClan.piocher());
+            }
+            if (!piocheClan.estVide()) {
+                joueur2.ajouterCarte(piocheClan.piocher());
+            }
+        }
     }
 
-    public void jouerTour() {
-        // TODO: Suivre le diagramme de sequence :
-        // 1. Afficher le plateau et demander au joueurCourant la carte a jouer (choisirCarte(plateau, indexJoueur)).
-        // 2. Retirer la carte de sa main (joueurCourant.retirerCarte(carte)).
-        // 3. Si c'est une carte Tactique (verifier joueurCourant.peutJouerTactique(adversaire) et le cas du second Joker), traiter son effet ou la poser sur la borne choisie (choisirBorne puis borne.ajouterCarte).
-        // 4. Mettre a jour borne.enregistrerPremierComplet(joueurCourant) si le cote du joueur devient complet.
-        // 5. Evaluer les bornes et revendiquer si possible (evaluerEtRevendiquerBorne), puis verifierFinManche() et mettre a jour les scores (getScore / setScore).
-        // 6. Faire piocher une carte au joueurCourant dans piocheClan ou piocheTactique (piocher()) et l'ajouter a sa main (ajouterCarte).
-        // 7. Passer au joueur suivant.
+    /**
+     * Exécute un tour complet pour le joueur courant.
+     * Retourne true si la manche est terminée à l'issue du tour.
+     */
+    public boolean jouerTour() {
+        if (estTerminee()) {
+            return true;
+        }
+
+        Joueur joueurActif = getJoueurCourant();
+        Joueur adversaire = getAdversaire();
+
+        // 1. Le joueur choisit une carte dans sa main
+        Carte carteChoisie = joueurActif.choisirCarte(plateau, indexJoueurCourant);
+        if (carteChoisie == null) {
+            throw new IllegalStateException("Le joueur " + joueurActif.getNom() + " n'a retourné aucune carte.");
+        }
+
+        // Vérification de la règle officielle : max +1 carte Tactique jouée par rapport à l'adversaire
+        if (carteChoisie.estTactique() && !joueurActif.peutJouerTactique(adversaire)) {
+            throw new IllegalStateException(
+                    joueurActif.getNom() + " ne peut pas jouer plus de cartes Tactiques que son adversaire + 1.");
+        }
+
+        // 2. Retrait de la carte de la main du joueur
+        if (!joueurActif.retirerCarte(carteChoisie)) {
+            throw new IllegalStateException(
+                    "La carte choisie n'est pas présente dans la main de " + joueurActif.getNom());
+        }
+
+        // 3. Application de la carte selon sa nature
+        if (!carteChoisie.estTactique()) {
+            poserCarteClan(joueurActif, carteChoisie);
+        } else {
+            jouerCarteTactique(joueurActif, adversaire, (Tactique) carteChoisie);
+        }
+
+        // 4. Vérification des revendications sur les bornes non encore revendiquées
+        verifierRevendications();
+
+        // 5. Vérification de la victoire de la manche (3 bornes adjacentes ou 5 bornes au total)
+        this.vainqueur = plateau.determinerVainqueur(joueur1, joueur2);
+        if (this.vainqueur != null) {
+            return true;
+        }
+
+        // 6. Pioche en fin de tour
+        piocherCarteFinDeTour(joueurActif);
+
+        // 7. Passage au joueur suivant
+        indexJoueurCourant = (indexJoueurCourant == 1) ? 2 : 1;
+        return false; // La manche n'est pas terminée, le tour est terminé
     }
 
-    public boolean evaluerEtRevendiquerBorne(int numeroBorne) {
-        // TODO: Choisir le bon VisiteurBorne (EvaluateurColinMaillard ou EvaluateurClassique selon la borne).
-        // TODO: Si des Troupes d'elite sont sur la borne pour un Physique, demander couleur/valeur via vue.demanderCouleur() et vue.demanderValeur(...) puis appeler tactique.definirCaracteristiques(...).
-        // TODO: Appeler determinerGagnant(...) et, s'il y a un gagnant, appeler borne.revendiquer(gagnant).
-        return false;
+    /**
+     * Pose une carte Clan sur une borne choisie par le joueur et enregistre
+     * si le joueur complète son côté en premier.
+     */
+
+
+    private void poserCarteClan(Joueur joueurActif, Carte carte) {
+        int numeroBorne = joueurActif.choisirBorne(plateau, carte, indexJoueurCourant);
+        Borne borne = plateau.getBorne(numeroBorne);
+
+        borne.ajouterCarte(indexJoueurCourant, carte);
+        if (borne.estCompletPour(indexJoueurCourant)) {
+            borne.enregistrerPremierComplet(joueurActif);
+        }
     }
 
-    public void appliquerEffetTactique(Tactique carte, int numeroBorne) {
-        // TODO: Gerer les capacites speciales des cartes Tactique :
-        // - COMBAT_DE_BOUE : appeler borne.activerCombatDeBoue()
-        // - COLIN_MAILLARD : activer le mode somme seule sur la borne
-        // - CHASSEUR_DE_TETE : piocher 3 cartes puis remettre 2 cartes sous les pioches avec remettreDessous(...)
-        // - STRATEGE / BANSHEE / TRAITRE : deplacer ou defausser une carte sur une borne non revendiquee
-        // - Placer les Ruses jouees dans la defausse et incrementer joueurCourant.incrementerNbTactiquesJouees().
+    /**
+     * Gère la pose et l'effet d'une carte Tactique.
+     */
+    private void jouerCarteTactique(Joueur joueurActif, Joueur adversaire, Tactique carteTactique) {
+        joueurActif.incrementerNbTactiquesJouees(); // Incrémente le compteur de cartes Tactiques jouées par le joueur actif
+        CapaciteTactique capacite = carteTactique.getCapacite(); // on recupere la capacite de la carte tactique pour savoir quoi faire
+
+        if (carteTactique.estTroupeElite()) { // Si c'est une carte Troupe d'élite, on la pose sur une borne
+            int numeroBorne = joueurActif.choisirBorne(plateau, carteTactique, indexJoueurCourant);
+            Borne borne = plateau.getBorne(numeroBorne);
+            borne.ajouterCarte(indexJoueurCourant, carteTactique);
+
+            if (capacite == CapaciteTactique.JOKER) {
+                joueurActif.setAPoseJoker(true);
+            }
+            if (borne.estCompletPour(indexJoueurCourant)) {
+                borne.enregistrerPremierComplet(joueurActif);
+            }
+            return;
+        }
+
+        switch (capacite) {
+            case COLIN_MAILLARD:
+                this.evaluateurActif = new EvaluateurColinMaillard();
+                break;
+
+            case COMBAT_DE_BOUE: {
+                int numeroBorne = joueurActif.choisirBorne(plateau, carteTactique, indexJoueurCourant);
+                plateau.getBorne(numeroBorne).activerCombatDeBoue();
+                break;
+            }
+
+            case CHASSEUR_DE_TETE:
+                appliquerChasseurDeTete(joueurActif);
+                break;
+
+            case STRATEGE:
+                appliquerStratege(joueurActif);
+                break;
+
+            case BANSHEE:
+                appliquerBanshee(adversaire);
+                break;
+
+            case TRAITRE:
+                appliquerTraitre(joueurActif, adversaire);
+                break;
+
+            default:
+                throw new IllegalStateException("Capacité tactique non gérée : " + capacite);
+        }
     }
 
-    public Joueur verifierFinManche() {
-        // TODO: Appeler plateau.determinerVainqueur(joueur1, joueur2).
-        // TODO: Si un gagnant existe, mettre a jour son score via getScore() et setScore(nouveauScore) selon le decompte officiel.
-        return null;
+    /**
+     * Chasseur de Tête : pioche jusqu'à 3 cartes puis remet 2 cartes sous les pioches.
+     */
+    private void appliquerChasseurDeTete(Joueur joueurActif) {
+        List<Carte> piochees = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Carte c = !piocheClan.estVide() ? piocheClan.piocher() : piocheTactique.piocher();
+            if (c != null) {
+                joueurActif.ajouterCarte(c);
+                piochees.add(c);
+            }
+        }
+        int aRemettre = Math.min(2, piochees.size());
+        for (int i = 0; i < aRemettre; i++) {
+            Carte carteARemettre = piochees.get(piochees.size() - 1 - i);
+            if (joueurActif.retirerCarte(carteARemettre)) {
+                if (carteARemettre.estTactique()) {
+                    piocheTactique.remettreDessous(carteARemettre);
+                } else {
+                    piocheClan.remettreDessous(carteARemettre);
+                }
+            }
+        }
     }
 
-    public int getNumeroManche() {
-        return numeroManche;
+    /**
+     * Stratège : déplace une carte du joueur actif d'une borne libre vers une autre borne libre
+     * ayant de la place (ou la défausse si aucun déplacement n'est possible).
+     */
+    private void appliquerStratege(Joueur joueurActif) {
+        for (Borne source : plateau.getBornes()) {
+            if (!source.estRevendiquee()) {
+                List<Carte> campSource = getListeModifiableCamp(source, indexJoueurCourant);
+                if (!campSource.isEmpty()) {
+                    Carte carteADeplacer = campSource.remove(campSource.size() - 1);
+                    for (Borne cible : plateau.getBornes()) {
+                        if (cible != source && !cible.estRevendiquee()) {
+                            List<Carte> campCible = getListeModifiableCamp(cible, indexJoueurCourant);
+                            if (campCible.size() < cible.getCapaciteMax()) {
+                                campCible.add(carteADeplacer);
+                                if (cible.estCompletPour(indexJoueurCourant)) {
+                                    cible.enregistrerPremierComplet(joueurActif);
+                                }
+                                return;
+                            }
+                        }
+                    }
+                    // Aucune borne cible disponible : la carte est défaussée
+                    return;
+                }
+            }
+        }
+    }
+
+    /**
+     * Banshee : défausse une carte du camp adverse située sur une borne non revendiquée.
+     */
+    private void appliquerBanshee(Joueur adversaire) {
+        int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
+        for (Borne borne : plateau.getBornes()) {
+            if (!borne.estRevendiquee()) {
+                List<Carte> campAdverse = getListeModifiableCamp(borne, indexAdversaire);
+                if (!campAdverse.isEmpty()) {
+                    campAdverse.remove(campAdverse.size() - 1);
+                    return;
+                }
+            }
+        }
+    }
+
+    /**
+     * Traître : prend une carte Clan adverse sur une borne libre et la place du côté
+     * du joueur actif (si une borne libre a de la place).
+     */
+    private void appliquerTraitre(Joueur joueurActif, Joueur adversaire) {
+        int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
+        for (Borne source : plateau.getBornes()) {
+            if (!source.estRevendiquee()) {
+                List<Carte> campAdverse = getListeModifiableCamp(source, indexAdversaire);
+                for (int i = campAdverse.size() - 1; i >= 0; i--) {
+                    Carte carte = campAdverse.get(i);
+                    if (!carte.estTactique()) {
+                        for (Borne cible : plateau.getBornes()) {
+                            if (!cible.estRevendiquee()) {
+                                List<Carte> campActif = getListeModifiableCamp(cible, indexJoueurCourant);
+                                if (campActif.size() < cible.getCapaciteMax()) {
+                                    campAdverse.remove(i);
+                                    campActif.add(carte);
+                                    if (cible.estCompletPour(indexJoueurCourant)) {
+                                        cible.enregistrerPremierComplet(joueurActif);
+                                    }
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Carte> getListeModifiableCamp(Borne borne, int indexJoueur) {
+        try {
+            String nomChamp = (indexJoueur == 1) ? "cartesJoueur1" : "cartesJoueur2"; // Détermination du nom du champ privé selon le joueur
+            Field champ = Borne.class.getDeclaredField(nomChamp); // Accès au champ privé correspondant au camp du joueur par l'ulilisation de la réflexion dans la classe Borne (grace a la reflection on peut acceder a un champ prive d'une autre classe)
+            champ.setAccessible(true); // Rend le champ accessible meme si il est prive dans la classe Borne pour pouvoir le modifier
+            return (List<Carte>) champ.get(borne); // Récupération de la liste modifiable des cartes du camp du joueur
+        } catch (ReflectiveOperationException e) { // Gestion des exceptions liées à la réflexion
+            throw new IllegalStateException("Impossible d'accéder aux cartes de la borne.", e);
+        }
+    }
+
+    /*
+      Évalue chaque borne non encore revendiquée et attribue la borne si un gagnant est confirmé.
+     */
+
+
+    private void verifierRevendications() {
+        List<Carte> cartesVisibles = plateau.getToutesLesCartesVisibles();
+        for (Borne borne : plateau.getBornes()) {
+            if (!borne.estRevendiquee()) {
+                Joueur gagnantBorne = evaluateurActif.determinerGagnant(
+                        borne, joueur1, joueur2, cartesVisibles);
+                if (gagnantBorne != null) {
+                    borne.revendiquer(gagnantBorne);
+                }
+            }
+        }
+    }
+
+    /*
+      Fait piocher une carte au joueur en fin de tour.
+     */
+    private void piocherCarteFinDeTour(Joueur joueurActif) {
+        Carte piochee = !piocheClan.estVide() ? piocheClan.piocher() : piocheTactique.piocher();
+        if (piochee != null) {
+            joueurActif.ajouterCarte(piochee);
+        }
     }
 
     public Joueur getJoueurCourant() {
-        return joueurCourant;
+        return (indexJoueurCourant == 1) ? joueur1 : joueur2;
     }
 
-    public Plateau getPlateau() {
-        return plateau;
+    public Joueur getAdversaire() {
+        return (indexJoueurCourant == 1) ? joueur2 : joueur1;
     }
 
-    public Pioche getPiocheClan() {
-        return piocheClan;
+    public int getIndexJoueurCourant() {
+        return indexJoueurCourant;
     }
 
-    public Pioche getPiocheTactique() {
-        return piocheTactique;
+    public VisiteurBorne getEvaluateurActif() {
+        return evaluateurActif;
     }
 
-    public List<Carte> getDefausse() {
-        return Collections.unmodifiableList(defausse);
+    public boolean estTerminee() {
+        return vainqueur != null;
+    }
+
+    public Joueur getVainqueur() {
+        return vainqueur;
     }
 }

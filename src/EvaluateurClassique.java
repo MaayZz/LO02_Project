@@ -1,11 +1,12 @@
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+
 /**
  * Visiteur évaluant une borne selon les règles classiques de Schotten Totten
  * (avec prise en charge des troupes d'élite et de la preuve irréfutable).
  */
-public class EvaluateurClassique implements VisiteurBorne, Comparable<EvaluateurClassique> {
+public class EvaluateurClassique implements VisiteurBorne {
 
     @Override
     public Combinaison evaluer(Borne borne, int indexJoueur) {
@@ -20,7 +21,7 @@ public class EvaluateurClassique implements VisiteurBorne, Comparable<Evaluateur
     }
 
     @Override
-    public int determinerGagnant(Borne borne, List<Carte> cartesVisibles) {
+    public Joueur determinerGagnant(Borne borne, Joueur joueur1, Joueur joueur2, List<Carte> cartesVisibles) {
         if (borne == null) {
             throw new IllegalArgumentException("La borne ne peut pas etre null.");
         }
@@ -37,7 +38,7 @@ public class EvaluateurClassique implements VisiteurBorne, Comparable<Evaluateur
 
         // Cas 1 : aucun camp n'est complet -> impossible de revendiquer
         if (!j1Complet && !j2Complet) {
-            return 0;
+            return null;
         }
 
         // Cas 2 : les deux camps sont complets -> comparaison directe
@@ -46,30 +47,31 @@ public class EvaluateurClassique implements VisiteurBorne, Comparable<Evaluateur
             Combinaison combJ2 = evaluerListeCartes(cartesJ2);
             int cmp = combJ1.compareTo(combJ2);
             if (cmp > 0) {
-                return 1;
+                return joueur1;
             }
             if (cmp < 0) {
-                return 2;
+                return joueur2;
             }
             // Égalité parfaite : le premier joueur à avoir complété son côté l'emporte
-            int premierComplet = borne.getPremierJoueurComplet();
-            return (premierComplet == 1 || premierComplet == 2) ? premierComplet : 1;
+            Joueur premierComplet = borne.getPremierComplet();
+            return (premierComplet != null) ? premierComplet : joueur1;
         }
 
         // Cas 3 : un seul camp est complet -> test de la preuve irréfutable
-        int joueurComplet = j1Complet ? 1 : 2;
-        int joueurIncomplet = j1Complet ? 2 : 1;
+        int indexComplet = j1Complet ? 1 : 2;
+        int indexIncomplet = j1Complet ? 2 : 1;
+        Joueur joueurComplet = j1Complet ? joueur1 : joueur2;
 
-        Combinaison combComplet = evaluer(borne, joueurComplet);
+        Combinaison combComplet = evaluer(borne, indexComplet);
         Combinaison meilleurePossibleAdversaire = calculerMeilleureCombinaisonPossible(
-                borne, joueurIncomplet, cartesVisibles);
+                borne, indexIncomplet, cartesVisibles);
 
         // Le joueur complet gagne uniquement s'il bat strictement
         // le meilleur scénario possible de l'adversaire
         if (combComplet.compareTo(meilleurePossibleAdversaire) > 0) {
             return joueurComplet;
         }
-        return 0;
+        return null;
     }
 
     /**
@@ -132,7 +134,7 @@ public class EvaluateurClassique implements VisiteurBorne, Comparable<Evaluateur
             return liste;
         }
 
-        String nom = carte.getNom() != null ? carte.getNom().toLowerCase() : "";
+        String nom = carte.getClass().getSimpleName().toLowerCase();
         if (nom.contains("joker")) {
             for (Couleur c : Couleur.values()) {
                 for (int v = 1; v <= 9; v++) {
@@ -232,8 +234,6 @@ public class EvaluateurClassique implements VisiteurBorne, Comparable<Evaluateur
      * Calcule la meilleure combinaison théorique que le joueur incomplet
      * peut encore former avec les cartes Clan non visibles (et 2 Jokers).
      */
-
-
     private Combinaison calculerMeilleureCombinaisonPossible(Borne borne, int indexJoueurIncomplet, List<Carte> cartesVisibles) {
 
         List<Carte> dejaPosees = new ArrayList<>(getCartesCamp(borne, indexJoueurIncomplet)); // on initialise les carte deja posées avec les cartes du joueur incomplet
@@ -255,8 +255,6 @@ public class EvaluateurClassique implements VisiteurBorne, Comparable<Evaluateur
         return chercherMeilleurComplement(dejaPosees, poolDisponible, 0, placesRestantes);
     }
 
-
-
     private Combinaison chercherMeilleurComplement(List<Carte> base, List<CarteConcrete> pool, int indexDepart, int restantAChoisir) {
 
         if (restantAChoisir == 0) { // Aucune place restante a remplir
@@ -264,13 +262,13 @@ public class EvaluateurClassique implements VisiteurBorne, Comparable<Evaluateur
         }
 
         Combinaison meilleure = new Combinaison(Combinaison.TypeCombinaison.SOMME, 0); // on intialise la meilleure combinaison au depart comme etant une combinaison de somme avec une valeur de 0 pour avoir un point de comparaison
-        for (int i = indexDepart; i <= pool.size() - restantAChoisir; i++) { // on parcourt les cartes disponibles dans le pool en en comptant pas la carte i choisie pour ne pas depasser le nombre de cartes restantes à choisir 
+        for (int i = indexDepart; i <= pool.size() - restantAChoisir; i++) { // on parcourt les cartes disponibles dans le pool en en comptant pas la carte i choisie pour ne pas depasser le nombre de cartes restantes à choisir
             CarteConcrete candidate = pool.get(i); // on récupère la carte candidate à l'index i
             // Évite de tester deux fois exactement le même couple (valeur, couleur) au même niveau
             if (i > indexDepart && candidate.equals(pool.get(i - 1))) { // la carte candidate est identique a la precedente
                 continue; // on passe a l'iteration suivante
             }
-            base.add(new CarteClanSimulee(candidate.valeur, candidate.couleur)); 
+            base.add(new carteClanSimulee(candidate.couleur, candidate.valeur));
             Combinaison res = chercherMeilleurComplement(base, pool, i + 1, restantAChoisir - 1);
             base.remove(base.size() - 1);
 
@@ -310,29 +308,29 @@ public class EvaluateurClassique implements VisiteurBorne, Comparable<Evaluateur
         throw new IllegalArgumentException("Index joueur invalide (attendu 1 ou 2) : " + indexJoueur);
     }
 
-    /**
-     * Représentation interne légère d'un couple (valeur, couleur) pour l'évaluation.
+    /*
+     On creer une classe interne CarteConcrete pour représenter une carte avec une valeur et une couleur fixes, ce qui est utile pour l'évaluation des combinaisons.
      */
     private static final class CarteConcrete {
         final int valeur;
         final Couleur couleur;
 
-        CarteConcrete(int valeur, Couleur couleur) {
+        CarteConcrete(int valeur, Couleur couleur) { // on definit le constructeur de la classe CarteConcrete qui prend en parametre une valeur et une couleur
             this.valeur = valeur;
             this.couleur = couleur;
         }
 
         @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof CarteConcrete)) return false;
-            CarteConcrete that = (CarteConcrete) o;
-            return valeur == that.valeur && couleur == that.couleur;
+        public boolean equals(Object o) { // on redéfinit la méthode equals pour comparer deux objets CarteConcrete
+            if (this == o) return true; //la carte est égale à elle-même
+            if (!(o instanceof CarteConcrete)) return false; //la carte n'est pas une instance de CarteConcrete
+            CarteConcrete that = (CarteConcrete) o; // on cast l'objet o en CarteConcrete
+            return valeur == that.valeur && couleur == that.couleur; // on compare la valeur et la couleur des deux cartes
         }
 
         @Override
-        public int hashCode() {
-            return 31 * valeur + (couleur != null ? couleur.hashCode() : 0);
+        public int hashCode() { // on redéfinit la méthode hashCode pour générer un code de hachage unique pour chaque carte
+            return 31 * valeur + (couleur != null ? couleur.hashCode() : 0); // on calcule le code de hachage en multipliant la valeur par 31 et en ajoutant le code de hachage de la couleur (ou 0 si la couleur est nulle)
         }
     }
 
@@ -340,9 +338,16 @@ public class EvaluateurClassique implements VisiteurBorne, Comparable<Evaluateur
      * Carte factice utilisée uniquement en mémoire pendant la simulation
      * de preuve irréfutable.
      */
-    private static final class CarteClanSimulee extends Carte {
-        CarteClanSimulee(int valeur, Couleur couleur) {
-            super(valeur, couleur); // Vérifie la signature exacte de ton constructeur Carte
+    private static final class carteClanSimulee extends Carte {
+        private static final long serialVersionUID = 1L;
+
+        carteClanSimulee(Couleur couleur, int valeur) {
+            super(couleur, valeur);
+        }
+
+        @Override
+        public boolean estTactique() {
+            return false;
         }
     }
 }

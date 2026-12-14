@@ -1,9 +1,10 @@
+import java.io.File;
 import java.io.IOException;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Scanner;
 
 public class Partie implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -17,6 +18,7 @@ public class Partie implements Serializable {
     private final List<Manche> manches;
     private Manche mancheCourante;
     private final Parametre parametre;
+    private String cheminSauvegarde;
     private transient VueConsole vue;
 
     public Partie() {
@@ -63,7 +65,8 @@ public class Partie implements Serializable {
         boolean estVirtuel = v.demanderConfirmation("Le joueur " + index + " est-il un joueur virtuel (IA)");
 
         if (!estVirtuel) {
-            return new Physique("Joueur " + index, v);
+            String nom = v.demanderTexte("Nom du joueur " + index + " (Entree pour 'Joueur " + index + "')", "Joueur " + index);
+            return new Physique(nom, v);
         }
 
         boolean strategieSimple = v.demanderConfirmation("Utiliser la stratégie Simple (sinon Aléatoire)");
@@ -80,34 +83,86 @@ public class Partie implements Serializable {
         int numeroManche = manches.size() + 1;
 
         while (scoreJoueur1 < nbreMancheGagnante && scoreJoueur2 < nbreMancheGagnante) {
-            v.afficherMessage("\n=== Manche " + numeroManche
-                    + " (Objectif : " + nbreMancheGagnante + " manche(s) gagnante(s)) ===");
+            boolean repriseManche = (this.mancheCourante != null && !this.mancheCourante.estTerminee());
 
-            Plateau plateauManche = new Plateau();
-            Pioche piocheClan = Pioche.creerPiocheClan();
-            Pioche piocheTactique = parametre.estExtensionActive()
-                    ? Pioche.creerPiocheTactique()
-                    : new Pioche();
-            VisiteurBorne evaluateurInitial = parametre.estVarianteActive()
-                    ? new EvaluateurColinMaillard()
-                    : new EvaluateurClassique();
+            if (repriseManche) {
+                numeroManche = Math.max(1, manches.size());
+                v.afficherEtape("\n=== Reprise de la manche " + numeroManche
+                        + " (Objectif : " + nbreMancheGagnante + " manche(s) gagnante(s)) ===", 500);
+            } else {
+                v.afficherEtape("\n=== Manche " + numeroManche
+                        + " (Objectif : " + nbreMancheGagnante + " manche(s) gagnante(s)) ===", 500);
 
-            int premierJoueur = ((numeroManche - 1) % 2 == 0) ? 1 : 2;
-            this.mancheCourante = new Manche(
-                    joueur1, joueur2, plateauManche, piocheClan, piocheTactique, evaluateurInitial, premierJoueur);
-            this.manches.add(this.mancheCourante);
+                viderMainPourNouvelleManche(joueur1);
+                viderMainPourNouvelleManche(joueur2);
 
-            int nbCartesInitiales = parametre.estExtensionActive() ? 7 : 6;
-            this.mancheCourante.initialiserMains(nbCartesInitiales);
+                Plateau plateauManche = new Plateau();
+                Pioche piocheClan = Pioche.creerPiocheClan();
+                Pioche piocheTactique = parametre.estExtensionActive()
+                        ? Pioche.creerPiocheTactique()
+                        : new Pioche();
+                VisiteurBorne evaluateurInitial = parametre.estVarianteActive()
+                        ? new EvaluateurColinMaillard()
+                        : new EvaluateurClassique();
+
+                int premierJoueur = ((numeroManche - 1) % 2 == 0) ? 1 : 2;
+                this.mancheCourante = new Manche(
+                        joueur1, joueur2, plateauManche, piocheClan, piocheTactique, evaluateurInitial, premierJoueur);
+                this.manches.add(this.mancheCourante);
+
+                int nbCartesInitiales = parametre.estExtensionActive() ? 7 : 6;
+                this.mancheCourante.initialiserMains(nbCartesInitiales);
+            }
+
+            boolean deuxIA = (joueur1 instanceof Virtuel && joueur2 instanceof Virtuel);
+            int pauseTour = deuxIA ? 600 : 350;
+            int pauseReflexion = deuxIA ? 1800 : 900;
+            int pauseEvenement = deuxIA ? 1000 : 500;
 
             while (!this.mancheCourante.estTerminee()) {
-                v.afficherPlateau(plateauManche);
-                v.afficherMessage("Au tour de " + this.mancheCourante.getJoueurCourant().getNom());
+                int tailleTactique = parametre.estExtensionActive()
+                        ? this.mancheCourante.getPiocheTactique().getTaille()
+                        : -1;
+                v.afficherPlateau(
+                        this.mancheCourante.getPlateau(),
+                        joueur1,
+                        joueur2,
+                        this.mancheCourante.getPiocheClan().getTaille(),
+                        tailleTactique);
+
+                Joueur joueurActif = this.mancheCourante.getJoueurCourant();
+                v.afficherEtape("Au tour de : " + joueurActif.getNom(), pauseTour);
+
+                if (joueurActif instanceof Virtuel) {
+                    v.afficherEtape(joueurActif.getNom() + " reflechit...", pauseReflexion);
+                }
+
                 this.mancheCourante.jouerTour();
 
-                if (!this.mancheCourante.estTerminee()
-                        && v.demanderConfirmation("Souhaitez-vous sauvegarder la partie en cours")) {
-                    sauvegarderPartie(FICHIER_SAUVEGARDE_DEFAUT);
+                if (this.mancheCourante.estSortieDemandee()) {
+                    this.mancheCourante.reinitialiserSortieDemandee();
+                    if (v.demanderConfirmation("Voulez-vous sauvegarder la partie avant de quitter")) {
+                        if (this.cheminSauvegarde == null || this.cheminSauvegarde.isEmpty()) {
+                            String chemin = v.demanderTexte(
+                                    "Nom du fichier de sauvegarde (Entree pour '" + FICHIER_SAUVEGARDE_DEFAUT + "')",
+                                    FICHIER_SAUVEGARDE_DEFAUT);
+                            if (!chemin.endsWith(".ser")) {
+                                chemin = chemin + ".ser";
+                            }
+                            this.cheminSauvegarde = chemin;
+                        }
+                        sauvegarderPartie(this.cheminSauvegarde);
+                    }
+                    v.afficherMessage("Partie arretee. A bientot !");
+                    return;
+                }
+
+                for (String evenement : this.mancheCourante.getEvenementsDernierTour()) {
+                    v.afficherEtape(evenement, pauseEvenement);
+                }
+                v.afficherSeparateur();
+                if (deuxIA) {
+                    v.pause(800);
                 }
             }
 
@@ -120,16 +175,23 @@ public class Partie implements Serializable {
                 joueur2.setScore(scoreJoueur2);
             }
 
-            v.afficherMessage("Gagnant de la manche " + numeroManche + " : "
-                    + (gagnantManche != null ? gagnantManche.getNom() : "Aucun"));
-            v.afficherMessage("Scores -> " + joueur1.getNom() + " : " + scoreJoueur1
-                    + " | " + joueur2.getNom() + " : " + scoreJoueur2);
+            v.afficherEtape("Gagnant de la manche " + numeroManche + " : "
+                    + (gagnantManche != null ? gagnantManche.getNom() : "Aucun"), 500);
+            v.afficherEtape("Scores -> " + joueur1.getNom() + " : " + scoreJoueur1
+                    + " | " + joueur2.getNom() + " : " + scoreJoueur2, 700);
 
             numeroManche++;
         }
 
         Joueur vainqueurFinal = (scoreJoueur1 >= nbreMancheGagnante) ? joueur1 : joueur2;
         v.afficherVainqueur(vainqueurFinal);
+    }
+
+    private void viderMainPourNouvelleManche(Joueur joueur) {
+        while (!joueur.getMain().estVide()) {
+            joueur.getMain().retirerCarte(0);
+        }
+        joueur.setAPoseJoker(false);
     }
 
     public void sauvegarderPartie(String cheminFichier) {
@@ -143,11 +205,20 @@ public class Partie implements Serializable {
     }
 
     public static Partie chargerPartie(String cheminFichier) {
-        VueConsole vueLocale = new VueConsole();
+        return chargerPartie(cheminFichier, new VueConsole());
+    }
+
+    public static Partie chargerPartie(String cheminFichier, VueConsole vueExistante) {
+        VueConsole vueLocale = (vueExistante != null) ? vueExistante : new VueConsole();
         try {
             Partie partieChargee = GestionnaireSauvegarde.charger(cheminFichier);
             if (partieChargee != null) {
                 partieChargee.vue = vueLocale;
+                File fichier = new File(cheminFichier);
+                String parent = fichier.getParent();
+                partieChargee.cheminSauvegarde = (parent == null || parent.equals("."))
+                        ? fichier.getName()
+                        : cheminFichier;
                 if (partieChargee.joueur1 instanceof Physique p1) {
                     p1.setVue(vueLocale);
                 }
@@ -191,16 +262,37 @@ public class Partie implements Serializable {
         return Collections.unmodifiableList(manches);
     }
 
+    private static List<File> listerSauvegardes() {
+        List<File> resultat = new ArrayList<>();
+        File dossier = new File(".");
+        File[] fichiers = dossier.listFiles();
+        if (fichiers != null) {
+            for (File f : fichiers) {
+                if (f.isFile() && f.getName().endsWith(".ser")) {
+                    resultat.add(f);
+                }
+            }
+        }
+        resultat.sort(new Comparator<File>() {
+            @Override
+            public int compare(File f1, File f2) {
+                return Long.compare(f2.lastModified(), f1.lastModified());
+            }
+        });
+        return resultat;
+    }
+
     public static void main(String[] args) {
         VueConsole vue = new VueConsole();
+        vue.afficherBanniere();
         Partie partie = null;
 
-        if (vue.demanderConfirmation("Voulez-vous charger une partie sauvegardée")) {
-            System.out.print("Chemin du fichier (Entrée pour '" + FICHIER_SAUVEGARDE_DEFAUT + "') : ");
-            @SuppressWarnings("resource")
-            String saisie = new Scanner(System.in).nextLine().trim();
-            String chemin = saisie.isEmpty() ? FICHIER_SAUVEGARDE_DEFAUT : saisie;
-            partie = chargerPartie(chemin);
+        if (vue.demanderConfirmation("Voulez-vous charger une partie sauvegardee")) {
+            List<File> sauvegardes = listerSauvegardes();
+            File fichierChoisi = vue.demanderChoixSauvegarde(sauvegardes);
+            if (fichierChoisi != null) {
+                partie = chargerPartie(fichierChoisi.getPath(), vue);
+            }
         }
 
         if (partie == null) {

@@ -1,3 +1,4 @@
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -6,7 +7,8 @@ import java.util.List;
  * Visiteur évaluant une borne selon les règles classiques de Schotten Totten
  * (avec prise en charge des troupes d'élite et de la preuve irréfutable).
  */
-public class EvaluateurClassique implements VisiteurBorne {
+public class EvaluateurClassique implements VisiteurBorne, Serializable {
+    private static final long serialVersionUID = 1L;
 
     @Override
     public Combinaison evaluer(Borne borne, int indexJoueur) {

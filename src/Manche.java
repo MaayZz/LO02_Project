@@ -1,6 +1,7 @@
 import java.io.Serializable;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -19,6 +20,8 @@ public class Manche implements Serializable {
     private VisiteurBorne evaluateurActif; // Évaluateur de bornes actuellement utilisé (peut changer avec certaines cartes Tactiques)
     private int indexJoueurCourant; // 1 pour joueur1, 2 pour joueur2
     private Joueur vainqueur; // null si la manche n'est pas encore terminée, sinon le joueur qui a gagné
+    private List<String> evenementsDernierTour;
+    private transient boolean sortieDemandee;
 
     public Manche(Joueur joueur1, Joueur joueur2, Plateau plateau,
                   Pioche piocheClan, Pioche piocheTactique,
@@ -38,6 +41,8 @@ public class Manche implements Serializable {
         this.evaluateurActif = evaluateurInitial;
         this.indexJoueurCourant = premierJoueur;
         this.vainqueur = null;
+        this.evenementsDernierTour = new ArrayList<>();
+        this.sortieDemandee = false;
     }
 
     /**
@@ -64,32 +69,39 @@ public class Manche implements Serializable {
             return true;
         }
 
+        getEvenementsModifiables().clear();
+        this.sortieDemandee = false;
+
         Joueur joueurActif = getJoueurCourant();
         Joueur adversaire = getAdversaire();
 
-        // 1. Le joueur choisit une carte dans sa main
-        Carte carteChoisie = joueurActif.choisirCarte(plateau, indexJoueurCourant);
-        if (carteChoisie == null) {
-            throw new IllegalStateException("Le joueur " + joueurActif.getNom() + " n'a retourné aucune carte.");
+        if (!aUneBorneDisponible(indexJoueurCourant) && !joueurActif.getMain().contientCarteClan()) {
+            getEvenementsModifiables().add(joueurActif.getNom() + " passe son tour.");
+            indexJoueurCourant = (indexJoueurCourant == 1) ? 2 : 1;
+            return false;
         }
 
-        // Vérification de la règle officielle : max +1 carte Tactique jouée par rapport à l'adversaire
-        if (carteChoisie.estTactique() && !joueurActif.peutJouerTactique(adversaire)) {
-            throw new IllegalStateException(
-                    joueurActif.getNom() + " ne peut pas jouer plus de cartes Tactiques que son adversaire + 1.");
+        // 1. Le joueur choisit une carte jouable dans sa main (ou demande a quitter)
+        Carte carteChoisie = choisirCarteValide(joueurActif, adversaire);
+        if (sortieDemandee) {
+            return false;
         }
 
         // 2. Retrait de la carte de la main du joueur
-        if (!joueurActif.retirerCarte(carteChoisie)) {
-            throw new IllegalStateException(
-                    "La carte choisie n'est pas présente dans la main de " + joueurActif.getNom());
-        }
+        if (carteChoisie != null) {
+            if (!joueurActif.retirerCarte(carteChoisie)) {
+                throw new IllegalStateException(
+                        "La carte choisie n'est pas présente dans la main de " + joueurActif.getNom());
+            }
 
-        // 3. Application de la carte selon sa nature
-        if (!carteChoisie.estTactique()) {
-            poserCarteClan(joueurActif, carteChoisie);
+            // 3. Application de la carte selon sa nature
+            if (!carteChoisie.estTactique()) {
+                poserCarteClan(joueurActif, carteChoisie);
+            } else {
+                jouerCarteTactique(joueurActif, adversaire, (Tactique) carteChoisie);
+            }
         } else {
-            jouerCarteTactique(joueurActif, adversaire, (Tactique) carteChoisie);
+            getEvenementsModifiables().add(joueurActif.getNom() + " passe son tour.");
         }
 
         // 4. Vérification des revendications sur les bornes non encore revendiquées
@@ -109,6 +121,70 @@ public class Manche implements Serializable {
         return false; // La manche n'est pas terminée, le tour est terminé
     }
 
+    private Carte choisirCarteValide(Joueur joueurActif, Joueur adversaire) {
+        while (true) {
+            Carte carteChoisie = joueurActif.choisirCarte(plateau, indexJoueurCourant);
+            if (carteChoisie == null) {
+                if (joueurActif instanceof Physique) {
+                    this.sortieDemandee = true;
+                    return null;
+                }
+                throw new IllegalStateException("Le joueur " + joueurActif.getNom() + " n'a retourné aucune carte.");
+            }
+
+            String erreur = verifierCarteJouable(joueurActif, adversaire, carteChoisie);
+            if (erreur == null) {
+                return carteChoisie;
+            }
+
+            if (joueurActif instanceof Physique p) {
+                p.getVue().afficherErreur(erreur);
+            } else {
+                Carte repli = trouverCarteRepli(joueurActif, adversaire);
+                return repli;
+            }
+        }
+    }
+
+    private String verifierCarteJouable(Joueur joueurActif, Joueur adversaire, Carte carte) {
+        if (!carte.estTactique()) {
+            if (!aUneBorneDisponible(indexJoueurCourant)) {
+                return "Toutes vos bornes libres sont deja pleines.";
+            }
+            return null;
+        }
+        if (!joueurActif.peutJouerTactique(adversaire)) {
+            return "Vous ne pouvez pas jouer plus d'une carte Tactique d'avance sur votre adversaire.";
+        }
+        Tactique t = (Tactique) carte;
+        if (t.getCapacite() == CapaciteTactique.JOKER && joueurActif.aPoseJoker()) {
+            return "Vous avez deja pose un Joker sur votre cote de la frontiere.";
+        }
+        if ((t.estTroupeElite() || t.getCapacite() == CapaciteTactique.COMBAT_DE_BOUE)
+                && !aUneBorneDisponible(indexJoueurCourant)) {
+            return "Aucune borne disponible pour jouer cette carte Tactique.";
+        }
+        return null;
+    }
+
+    private Carte trouverCarteRepli(Joueur joueurActif, Joueur adversaire) {
+        for (Carte c : joueurActif.getMain().getCartes()) {
+            if (verifierCarteJouable(joueurActif, adversaire, c) == null) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private boolean aUneBorneDisponible(int indexJoueur) {
+        for (Borne borne : plateau.getBornes()) {
+            if (!borne.estRevendiquee() && !borne.estCompletPour(indexJoueur)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Pose une carte Clan sur une borne choisie par le joueur et enregistre
      * si le joueur complète son côté en premier.
@@ -123,6 +199,8 @@ public class Manche implements Serializable {
         if (borne.estCompletPour(indexJoueurCourant)) {
             borne.enregistrerPremierComplet(joueurActif);
         }
+        getEvenementsModifiables().add(
+                joueurActif.getNom() + " pose " + carte + " sur la borne " + numeroBorne + ".");
     }
 
     /**
@@ -143,34 +221,44 @@ public class Manche implements Serializable {
             if (borne.estCompletPour(indexJoueurCourant)) {
                 borne.enregistrerPremierComplet(joueurActif);
             }
+            getEvenementsModifiables().add(
+                    joueurActif.getNom() + " pose " + carteTactique + " sur la borne " + numeroBorne + ".");
             return;
         }
 
         switch (capacite) {
             case COLIN_MAILLARD:
                 this.evaluateurActif = new EvaluateurColinMaillard();
+                getEvenementsModifiables().add(
+                        joueurActif.getNom() + " active Colin-Maillard (somme des valeurs uniquement).");
                 break;
 
             case COMBAT_DE_BOUE: {
                 int numeroBorne = joueurActif.choisirBorne(plateau, carteTactique, indexJoueurCourant);
                 plateau.getBorne(numeroBorne).activerCombatDeBoue();
+                getEvenementsModifiables().add(
+                        joueurActif.getNom() + " pose Combat de Boue sur la borne " + numeroBorne + ".");
                 break;
             }
 
             case CHASSEUR_DE_TETE:
                 appliquerChasseurDeTete(joueurActif);
+                getEvenementsModifiables().add(joueurActif.getNom() + " joue Chasseur de Tete.");
                 break;
 
             case STRATEGE:
                 appliquerStratege(joueurActif);
+                getEvenementsModifiables().add(joueurActif.getNom() + " joue Stratege.");
                 break;
 
             case BANSHEE:
                 appliquerBanshee(adversaire);
+                getEvenementsModifiables().add(joueurActif.getNom() + " joue Banshee.");
                 break;
 
             case TRAITRE:
                 appliquerTraitre(joueurActif, adversaire);
+                getEvenementsModifiables().add(joueurActif.getNom() + " joue Traitre.");
                 break;
 
             default:
@@ -304,6 +392,8 @@ public class Manche implements Serializable {
                         borne, joueur1, joueur2, cartesVisibles);
                 if (gagnantBorne != null) {
                     borne.revendiquer(gagnantBorne);
+                    getEvenementsModifiables().add(
+                            "Borne " + borne.getNumero() + " revendiquee par " + gagnantBorne.getNom() + " !");
                 }
             }
         }
@@ -341,5 +431,36 @@ public class Manche implements Serializable {
 
     public Joueur getVainqueur() {
         return vainqueur;
+    }
+
+    public Plateau getPlateau() {
+        return plateau;
+    }
+
+    public Pioche getPiocheClan() {
+        return piocheClan;
+    }
+
+    public Pioche getPiocheTactique() {
+        return piocheTactique;
+    }
+
+    public boolean estSortieDemandee() {
+        return sortieDemandee;
+    }
+
+    public void reinitialiserSortieDemandee() {
+        this.sortieDemandee = false;
+    }
+
+    public List<String> getEvenementsDernierTour() {
+        return Collections.unmodifiableList(getEvenementsModifiables());
+    }
+
+    private List<String> getEvenementsModifiables() {
+        if (this.evenementsDernierTour == null) {
+            this.evenementsDernierTour = new ArrayList<>();
+        }
+        return this.evenementsDernierTour;
     }
 }

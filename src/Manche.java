@@ -5,8 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Gère le déroulement complet d'une manche de Schotten Totten :
- * tours de jeu, pose de cartes Clan et Tactiques, revendications de bornes et victoire.
+ * Gère le déroulement d'une manche (tours, cartes jouées, revendications et victoire)
  */
 public class Manche implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -17,12 +16,22 @@ public class Manche implements Serializable {
     private final Pioche piocheClan;
     private final Pioche piocheTactique;
 
-    private VisiteurBorne evaluateurActif; // Évaluateur de bornes actuellement utilisé (peut changer avec certaines cartes Tactiques)
-    private int indexJoueurCourant; // 1 pour joueur1, 2 pour joueur2
-    private Joueur vainqueur; // null si la manche n'est pas encore terminée, sinon le joueur qui a gagné
+    private VisiteurBorne evaluateurActif;
+    private int indexJoueurCourant;
+    private Joueur vainqueur;
     private List<String> evenementsDernierTour;
     private transient boolean sortieDemandee;
 
+    /**
+     * Initialise une nouvelle manche avec les deux joueurs, le plateau et les pioches
+     * @param joueur1 premier joueur
+     * @param joueur2 deuxième joueur
+     * @param plateau plateau de 9 bornes
+     * @param piocheClan pioche des cartes Clan
+     * @param piocheTactique pioche des cartes Tactiques
+     * @param evaluateurInitial évaluateur de départ
+     * @param premierJoueur numéro du joueur qui commence (1 ou 2)
+     */
     public Manche(Joueur joueur1, Joueur joueur2, Plateau plateau,
                   Pioche piocheClan, Pioche piocheTactique,
                   VisiteurBorne evaluateurInitial, int premierJoueur) {
@@ -46,8 +55,8 @@ public class Manche implements Serializable {
     }
 
     /**
-     * Initialise une nouvelle manche en distribuant les mains de départ
-     * (6 cartes par joueur en mode classique, 7 si la pioche tactique est utilisée).
+     * Distribue les cartes de départ dans les mains des deux joueurs
+     * @param nbCartesInitiales nombre de cartes par joueur (6 ou 7)
      */
     public void initialiserMains(int nbCartesInitiales) {
         for (int i = 0; i < nbCartesInitiales; i++) {
@@ -61,8 +70,8 @@ public class Manche implements Serializable {
     }
 
     /**
-     * Exécute un tour complet pour le joueur courant.
-     * Retourne true si la manche est terminée à l'issue du tour.
+     * Joue un tour complet pour le joueur courant
+     * @return true si la manche est terminée à la fin du tour
      */
     public boolean jouerTour() {
         if (estTerminee()) {
@@ -81,20 +90,19 @@ public class Manche implements Serializable {
             return false;
         }
 
-        // 1. Le joueur choisit une carte jouable dans sa main (ou demande a quitter)
+        // Choix et vérification de la carte
         Carte carteChoisie = choisirCarteValide(joueurActif, adversaire);
         if (sortieDemandee) {
             return false;
         }
 
-        // 2. Retrait de la carte de la main du joueur
+        // Retrait de la main et pose sur le plateau
         if (carteChoisie != null) {
             if (!joueurActif.retirerCarte(carteChoisie)) {
                 throw new IllegalStateException(
                         "La carte choisie n'est pas présente dans la main de " + joueurActif.getNom());
             }
 
-            // 3. Application de la carte selon sa nature
             if (!carteChoisie.estTactique()) {
                 poserCarteClan(joueurActif, carteChoisie);
             } else {
@@ -104,21 +112,19 @@ public class Manche implements Serializable {
             getEvenementsModifiables().add(joueurActif.getNom() + " passe son tour.");
         }
 
-        // 4. Vérification des revendications sur les bornes non encore revendiquées
+        // Vérification des bornes et de la victoire
         verifierRevendications();
 
-        // 5. Vérification de la victoire de la manche (3 bornes adjacentes ou 5 bornes au total)
         this.vainqueur = plateau.determinerVainqueur(joueur1, joueur2);
         if (this.vainqueur != null) {
             return true;
         }
 
-        // 6. Pioche en fin de tour
+        // Pioche en fin de tour puis changement de joueur
         piocherCarteFinDeTour(joueurActif);
 
-        // 7. Passage au joueur suivant
         indexJoueurCourant = (indexJoueurCourant == 1) ? 2 : 1;
-        return false; // La manche n'est pas terminée, le tour est terminé
+        return false;
     }
 
     private Carte choisirCarteValide(Joueur joueurActif, Joueur adversaire) {
@@ -185,12 +191,6 @@ public class Manche implements Serializable {
         return false;
     }
 
-    /**
-     * Pose une carte Clan sur une borne choisie par le joueur et enregistre
-     * si le joueur complète son côté en premier.
-     */
-
-
     private void poserCarteClan(Joueur joueurActif, Carte carte) {
         int numeroBorne = joueurActif.choisirBorne(plateau, carte, indexJoueurCourant);
         Borne borne = plateau.getBorne(numeroBorne);
@@ -203,14 +203,12 @@ public class Manche implements Serializable {
                 joueurActif.getNom() + " pose " + carte + " sur la borne " + numeroBorne + ".");
     }
 
-    /**
-     * Gère la pose et l'effet d'une carte Tactique.
-     */
+    // Pose une troupe d'élite ou applique l'effet d'une carte Tactique
     private void jouerCarteTactique(Joueur joueurActif, Joueur adversaire, Tactique carteTactique) {
-        joueurActif.incrementerNbTactiquesJouees(); // Incrémente le compteur de cartes Tactiques jouées par le joueur actif
-        CapaciteTactique capacite = carteTactique.getCapacite(); // on recupere la capacite de la carte tactique pour savoir quoi faire
+        joueurActif.incrementerNbTactiquesJouees();
+        CapaciteTactique capacite = carteTactique.getCapacite();
 
-        if (carteTactique.estTroupeElite()) { // Si c'est une carte Troupe d'élite, on la pose sur une borne
+        if (carteTactique.estTroupeElite()) {
             int numeroBorne = joueurActif.choisirBorne(plateau, carteTactique, indexJoueurCourant);
             Borne borne = plateau.getBorne(numeroBorne);
             borne.ajouterCarte(indexJoueurCourant, carteTactique);
@@ -266,9 +264,6 @@ public class Manche implements Serializable {
         }
     }
 
-    /**
-     * Chasseur de Tête : pioche jusqu'à 3 cartes puis remet 2 cartes sous les pioches.
-     */
     private void appliquerChasseurDeTete(Joueur joueurActif) {
         List<Carte> piochees = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
@@ -291,10 +286,6 @@ public class Manche implements Serializable {
         }
     }
 
-    /**
-     * Stratège : déplace une carte du joueur actif d'une borne libre vers une autre borne libre
-     * ayant de la place (ou la défausse si aucun déplacement n'est possible).
-     */
     private void appliquerStratege(Joueur joueurActif) {
         for (Borne source : plateau.getBornes()) {
             if (!source.estRevendiquee()) {
@@ -313,16 +304,13 @@ public class Manche implements Serializable {
                             }
                         }
                     }
-                    // Aucune borne cible disponible : la carte est défaussée
+                    // Si aucune borne cible n'est libre la carte est défaussée
                     return;
                 }
             }
         }
     }
 
-    /**
-     * Banshee : défausse une carte du camp adverse située sur une borne non revendiquée.
-     */
     private void appliquerBanshee(Joueur adversaire) {
         int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
         for (Borne borne : plateau.getBornes()) {
@@ -336,10 +324,6 @@ public class Manche implements Serializable {
         }
     }
 
-    /**
-     * Traître : prend une carte Clan adverse sur une borne libre et la place du côté
-     * du joueur actif (si une borne libre a de la place).
-     */
     private void appliquerTraitre(Joueur joueurActif, Joueur adversaire) {
         int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
         for (Borne source : plateau.getBornes()) {
@@ -367,22 +351,18 @@ public class Manche implements Serializable {
         }
     }
 
+    // Accède à la liste des cartes d'un camp pour pouvoir déplacer ou retirer une carte
     @SuppressWarnings("unchecked")
     private List<Carte> getListeModifiableCamp(Borne borne, int indexJoueur) {
         try {
-            String nomChamp = (indexJoueur == 1) ? "cartesJoueur1" : "cartesJoueur2"; // Détermination du nom du champ privé selon le joueur
-            Field champ = Borne.class.getDeclaredField(nomChamp); // Accès au champ privé correspondant au camp du joueur par l'ulilisation de la réflexion dans la classe Borne (grace a la reflection on peut acceder a un champ prive d'une autre classe)
-            champ.setAccessible(true); // Rend le champ accessible meme si il est prive dans la classe Borne pour pouvoir le modifier
-            return (List<Carte>) champ.get(borne); // Récupération de la liste modifiable des cartes du camp du joueur
-        } catch (ReflectiveOperationException e) { // Gestion des exceptions liées à la réflexion
+            String nomChamp = (indexJoueur == 1) ? "cartesJoueur1" : "cartesJoueur2";
+            Field champ = Borne.class.getDeclaredField(nomChamp);
+            champ.setAccessible(true);
+            return (List<Carte>) champ.get(borne);
+        } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Impossible d'accéder aux cartes de la borne.", e);
         }
     }
-
-    /*
-      Évalue chaque borne non encore revendiquée et attribue la borne si un gagnant est confirmé.
-     */
-
 
     private void verifierRevendications() {
         List<Carte> cartesVisibles = plateau.getToutesLesCartesVisibles();
@@ -399,9 +379,6 @@ public class Manche implements Serializable {
         }
     }
 
-    /*
-      Fait piocher une carte au joueur en fin de tour.
-     */
     private void piocherCarteFinDeTour(Joueur joueurActif) {
         Carte piochee = !piocheClan.estVide() ? piocheClan.piocher() : piocheTactique.piocher();
         if (piochee != null) {
@@ -409,50 +386,97 @@ public class Manche implements Serializable {
         }
     }
 
+    /**
+     * Retourne le joueur dont c'est le tour
+     * @return joueur actif
+     */
     public Joueur getJoueurCourant() {
         return (indexJoueurCourant == 1) ? joueur1 : joueur2;
     }
 
+    /**
+     * Retourne l'adversaire du joueur actif
+     * @return joueur adverse
+     */
     public Joueur getAdversaire() {
         return (indexJoueurCourant == 1) ? joueur2 : joueur1;
     }
 
+    /**
+     * Retourne l'indice du joueur courant
+     * @return 1 ou 2
+     */
     public int getIndexJoueurCourant() {
         return indexJoueurCourant;
     }
 
+    /**
+     * Retourne l'évaluateur de bornes utilisé actuellement
+     * @return évaluateur actif
+     */
     public VisiteurBorne getEvaluateurActif() {
         return evaluateurActif;
     }
 
+    /**
+     * Indique si un joueur a gagné la manche
+     * @return true si la manche est terminée
+     */
     public boolean estTerminee() {
         return vainqueur != null;
     }
 
+    /**
+     * Retourne le vainqueur de la manche
+     * @return gagnant ou null si la manche continue
+     */
     public Joueur getVainqueur() {
         return vainqueur;
     }
 
+    /**
+     * Retourne le plateau de la manche
+     * @return plateau de 9 bornes
+     */
     public Plateau getPlateau() {
         return plateau;
     }
 
+    /**
+     * Retourne la pioche des cartes Clan
+     * @return pioche Clan
+     */
     public Pioche getPiocheClan() {
         return piocheClan;
     }
 
+    /**
+     * Retourne la pioche des cartes Tactiques
+     * @return pioche Tactique
+     */
     public Pioche getPiocheTactique() {
         return piocheTactique;
     }
 
+    /**
+     * Indique si le joueur humain a demandé à quitter pendant ce tour
+     * @return true si sortie demandée
+     */
     public boolean estSortieDemandee() {
         return sortieDemandee;
     }
 
+    /**
+     * Remet à zéro l'indicateur de sortie après traitement
+     */
     public void reinitialiserSortieDemandee() {
         this.sortieDemandee = false;
     }
 
+    /**
+     * Retourne la liste des actions marquantes du dernier tour
+     * @return liste des messages du tour
+     */
     public List<String> getEvenementsDernierTour() {
         return Collections.unmodifiableList(getEvenementsModifiables());
     }

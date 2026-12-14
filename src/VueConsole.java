@@ -4,6 +4,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.Scanner;
 
+/**
+ * Interface en ligne de commande pour afficher le jeu et lire les choix du joueur
+ */
 public class VueConsole {
     private static final int LARGEUR_COL_BORNE = 7;
     private static final int LARGEUR_COL_CAMP = 26;
@@ -11,10 +14,17 @@ public class VueConsole {
 
     private final Scanner scanner;
 
+    /**
+     * Crée la vue console et initialise le lecteur clavier
+     */
     public VueConsole() {
         this.scanner = new Scanner(System.in);
     }
 
+    /**
+     * Met le jeu en pause pendant un temps donné en millisecondes
+     * @param millisecondes durée de la pause
+     */
     public void pause(int millisecondes) {
         if (millisecondes <= 0) {
             return;
@@ -26,25 +36,48 @@ public class VueConsole {
         }
     }
 
+    /**
+     * Affiche un message puis marque une courte pause
+     * @param message texte à afficher
+     * @param pauseMs pause en millisecondes
+     */
     public void afficherEtape(String message, int pauseMs) {
         System.out.println(message);
         pause(pauseMs);
     }
 
+    /**
+     * Affiche le titre du jeu en ASCII au démarrage
+     */
     public void afficherBanniere() {
         System.out.println("+==================================================================+");
         System.out.println("|                         SCHOTTEN TOTTEN                          |");
         System.out.println("+==================================================================+");
     }
 
+    /**
+     * Affiche une ligne de séparation entre deux tours
+     */
     public void afficherSeparateur() {
         System.out.println("+------------------------------------------------------------------+");
     }
 
+    /**
+     * Affiche simplement les 9 bornes du plateau
+     * @param plateau plateau à afficher
+     */
     public void afficherPlateau(Plateau plateau) {
         afficherPlateau(plateau, null, null, -1, -1);
     }
 
+    /**
+     * Affiche le plateau complet en tableau ASCII avec les scores et les pioches
+     * @param plateau plateau de jeu
+     * @param j1 premier joueur
+     * @param j2 deuxième joueur
+     * @param taillePiocheClan cartes restantes dans la pioche Clan
+     * @param taillePiocheTactique cartes restantes dans la pioche Tactique (-1 si désactivée)
+     */
     public void afficherPlateau(Plateau plateau, Joueur j1, Joueur j2,
                                 int taillePiocheClan, int taillePiocheTactique) {
         if (plateau == null) {
@@ -95,6 +128,10 @@ public class VueConsole {
         }
     }
 
+    /**
+     * Affiche les cartes actuellement en main du joueur
+     * @param joueur joueur concerné
+     */
     public void afficherMain(Joueur joueur) {
         if (joueur == null) {
             return;
@@ -115,14 +152,26 @@ public class VueConsole {
         System.out.println(sb);
     }
 
+    /**
+     * Affiche un message normal dans la console
+     * @param message texte à afficher
+     */
     public void afficherMessage(String message) {
         System.out.println(message);
     }
 
+    /**
+     * Affiche un message d'erreur dans la console
+     * @param message texte de l'erreur
+     */
     public void afficherErreur(String message) {
         System.out.println("[Erreur] " + message);
     }
 
+    /**
+     * Affiche l'encadré final avec le nom du gagnant
+     * @param gagnant joueur vainqueur ou null si match nul
+     */
     public void afficherVainqueur(Joueur gagnant) {
         System.out.println();
         System.out.println("+==================================================================+");
@@ -135,6 +184,11 @@ public class VueConsole {
         System.out.println("+==================================================================+");
     }
 
+    /**
+     * Demande au joueur humain de choisir une carte à jouer ou 0 pour quitter
+     * @param joueur joueur qui doit choisir
+     * @return carte choisie ou null si sortie demandée
+     */
     public Carte demanderChoixCarte(Joueur joueur) {
         if (joueur == null || joueur.getMain().estVide()) {
             throw new IllegalStateException("La main du joueur est vide.");
@@ -155,6 +209,12 @@ public class VueConsole {
         }
     }
 
+    /**
+     * Demande au joueur le numéro d'une borne libre non pleine entre 1 et 9
+     * @param plateau plateau actuel
+     * @param indexJoueur numéro du joueur (1 ou 2)
+     * @return numéro de borne choisi
+     */
     public int demanderChoixBorne(Plateau plateau, int indexJoueur) {
         if (plateau == null) {
             throw new IllegalArgumentException("Le plateau ne peut pas etre null.");
@@ -179,6 +239,12 @@ public class VueConsole {
         }
     }
 
+    /**
+     * Demande dans quelle pioche le joueur souhaite tirer une carte
+     * @param clanDisponible true si la pioche Clan n'est pas vide
+     * @param tactiqueDisponible true si la pioche Tactique n'est pas vide
+     * @return 1 pour Clan, 2 pour Tactique
+     */
     public int demanderChoixPioche(boolean clanDisponible, boolean tactiqueDisponible) {
         if (!clanDisponible && !tactiqueDisponible) {
             throw new IllegalStateException("Les deux pioches sont vides.");
@@ -199,6 +265,10 @@ public class VueConsole {
         }
     }
 
+    /**
+     * Demande au joueur de choisir une couleur parmi les 6 disponibles
+     * @return couleur choisie
+     */
     public Couleur demanderCouleur() {
         Couleur[] couleurs = Couleur.values();
         while (true) {
@@ -215,6 +285,12 @@ public class VueConsole {
         }
     }
 
+    /**
+     * Demande un nombre entier compris entre min et max
+     * @param min borne minimale incluse
+     * @param max borne maximale incluse
+     * @return entier saisi
+     */
     public int demanderValeur(int min, int max) {
         while (true) {
             System.out.print("Choisissez une valeur (" + min + "-" + max + ") : ");
@@ -226,6 +302,11 @@ public class VueConsole {
         }
     }
 
+    /**
+     * Pose une question fermée oui/non au joueur
+     * @param question texte de la question
+     * @return true pour oui, false pour non
+     */
     public boolean demanderConfirmation(String question) {
         while (true) {
             System.out.print(question + " (o/n) : ");
@@ -240,12 +321,23 @@ public class VueConsole {
         }
     }
 
+    /**
+     * Lit une ligne de texte ou renvoie une valeur par défaut si rien n'est saisi
+     * @param invite texte affiché devant la saisie
+     * @param valeurParDefaut valeur retournée si l'utilisateur appuie sur Entrée
+     * @return texte saisi ou valeur par défaut
+     */
     public String demanderTexte(String invite, String valeurParDefaut) {
         System.out.print(invite + " : ");
         String saisie = scanner.nextLine().trim();
         return saisie.isEmpty() ? valeurParDefaut : saisie;
     }
 
+    /**
+     * Affiche la liste des sauvegardes avec date et heure et fait choisir l'utilisateur
+     * @param sauvegardes liste des fichiers disponibles
+     * @return fichier choisi ou null si annulé ou liste vide
+     */
     public File demanderChoixSauvegarde(List<File> sauvegardes) {
         if (sauvegardes == null || sauvegardes.isEmpty()) {
             afficherMessage("Aucune sauvegarde trouvee.");

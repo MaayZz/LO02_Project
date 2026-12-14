@@ -6,6 +6,9 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Classe principale qui lance et gère une partie complète de Schotten Totten
+ */
 public class Partie implements Serializable {
     private static final long serialVersionUID = 1L;
     private static final String FICHIER_SAUVEGARDE_DEFAUT = "sauvegarde_schotten.ser";
@@ -21,10 +24,18 @@ public class Partie implements Serializable {
     private String cheminSauvegarde;
     private transient VueConsole vue;
 
+    /**
+     * Crée une partie par défaut en 1 manche gagnante
+     */
     public Partie() {
         this(1, new VueConsole());
     }
 
+    /**
+     * Crée une partie avec un nombre de manches gagnantes et une vue console
+     * @param nbreMancheGagnante nombre de manches nécessaires pour gagner
+     * @param vue vue console utilisée pour les affichages
+     */
     public Partie(int nbreMancheGagnante, VueConsole vue) {
         if (nbreMancheGagnante <= 0) {
             throw new IllegalArgumentException("Le nombre de manches gagnantes doit être strictement positif.");
@@ -44,6 +55,9 @@ public class Partie implements Serializable {
         return this.vue;
     }
 
+    /**
+     * Demande les réglages de départ et crée les deux joueurs
+     */
     public void configurerPartie() {
         VueConsole v = getVue();
 
@@ -74,6 +88,9 @@ public class Partie implements Serializable {
         return new Virtuel("Bot " + index + " (" + (strategieSimple ? "Simple" : "Aléatoire") + ")", strategie);
     }
 
+    /**
+     * Lance la boucle des manches jusqu'à la victoire finale ou la sortie du joueur
+     */
     public void demarrerPartie() {
         VueConsole v = getVue();
         if (joueur1 == null || joueur2 == null) {
@@ -194,6 +211,10 @@ public class Partie implements Serializable {
         joueur.setAPoseJoker(false);
     }
 
+    /**
+     * Enregistre la partie dans le fichier indiqué
+     * @param cheminFichier nom ou chemin du fichier de sauvegarde
+     */
     public void sauvegarderPartie(String cheminFichier) {
         VueConsole v = getVue();
         try {
@@ -204,10 +225,21 @@ public class Partie implements Serializable {
         }
     }
 
+    /**
+     * Charge une partie depuis un fichier avec une nouvelle vue console
+     * @param cheminFichier chemin du fichier de sauvegarde
+     * @return partie rechargée ou null en cas d'erreur
+     */
     public static Partie chargerPartie(String cheminFichier) {
         return chargerPartie(cheminFichier, new VueConsole());
     }
 
+    /**
+     * Charge une partie depuis un fichier en réutilisant la vue console existante
+     * @param cheminFichier chemin du fichier de sauvegarde
+     * @param vueExistante vue console déjà ouverte
+     * @return partie rechargée ou null en cas d'erreur
+     */
     public static Partie chargerPartie(String cheminFichier, VueConsole vueExistante) {
         VueConsole vueLocale = (vueExistante != null) ? vueExistante : new VueConsole();
         try {
@@ -234,34 +266,63 @@ public class Partie implements Serializable {
         }
     }
 
+    /**
+     * Retourne le nombre de manches nécessaires pour gagner la partie
+     * @return objectif de manches
+     */
     public int getNbreMancheGagnante() {
         return nbreMancheGagnante;
     }
 
+    /**
+     * Retourne le score du joueur 1
+     * @return score du joueur 1
+     */
     public int getScoreJoueur1() {
         return scoreJoueur1;
     }
 
+    /**
+     * Retourne le score du joueur 2
+     * @return score du joueur 2
+     */
     public int getScoreJoueur2() {
         return scoreJoueur2;
     }
 
+    /**
+     * Retourne le premier joueur
+     * @return joueur 1
+     */
     public Joueur getJoueur1() {
         return joueur1;
     }
 
+    /**
+     * Retourne le deuxième joueur
+     * @return joueur 2
+     */
     public Joueur getJoueur2() {
         return joueur2;
     }
 
+    /**
+     * Retourne la manche en cours
+     * @return manche courante
+     */
     public Manche getMancheCourante() {
         return mancheCourante;
     }
 
+    /**
+     * Retourne la liste des manches jouées
+     * @return liste non modifiable
+     */
     public List<Manche> getManches() {
         return Collections.unmodifiableList(manches);
     }
 
+    // Récupère les fichiers de sauvegarde présents dans le dossier triés du plus récent au plus ancien
     private static List<File> listerSauvegardes() {
         List<File> resultat = new ArrayList<>();
         File dossier = new File(".");
@@ -282,6 +343,10 @@ public class Partie implements Serializable {
         return resultat;
     }
 
+    /**
+     * Point d'entrée du jeu en ligne de commande
+     * @param args arguments de ligne de commande non utilisés
+     */
     public static void main(String[] args) {
         VueConsole vue = new VueConsole();
         vue.afficherBanniere();

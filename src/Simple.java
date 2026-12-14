@@ -1,6 +1,9 @@
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Stratégie simple qui évalue chaque coup selon les combinaisons possibles et la défense des bornes
+ */
 public class Simple implements Strategie {
     private static final long serialVersionUID = 1L;
 
@@ -101,7 +104,7 @@ public class Simple implements Strategie {
         List<Carte> cartesAdverses = getCartesCamp(borne, indexJoueur == 1 ? 2 : 1);
 
         int score = 0;
-        // Priorite a la defense des bornes ou l'adversaire est proche de completer
+        // On privilégie la défense si l'adversaire est proche de finir la borne
         if (cartesAdverses.size() >= borne.getCapaciteMax() - 1) {
             score += 20;
         }
@@ -114,7 +117,6 @@ public class Simple implements Strategie {
             if (tactique.estRuse()) {
                 return score + 25;
             }
-            // Troupe d'elite : interessante sur une borne deja commencee
             return score + 30 + mesCartes.size() * 15;
         }
 
@@ -124,7 +126,6 @@ public class Simple implements Strategie {
             score += carte.getValeur() * 2;
         }
 
-        // Leger avantage a completer ou avancer une borne deja entamee
         score += mesCartes.size() * 8;
         return score;
     }
@@ -158,15 +159,16 @@ public class Simple implements Strategie {
 
         boolean suitePossible = min != Integer.MAX_VALUE && (max - min) <= 2 && !memeValeur;
 
+        // Barème selon la force de la combinaison visée
         int bonus = 0;
         if (memeCouleur && suitePossible) {
-            bonus += 100; // Suite couleur en construction ou complete
+            bonus += 100;
         } else if (memeValeur) {
-            bonus += 80; // Brelan en construction ou complet
+            bonus += 80;
         } else if (memeCouleur) {
-            bonus += 55; // Couleur
+            bonus += 55;
         } else if (suitePossible) {
-            bonus += 40; // Suite
+            bonus += 40;
         }
         return bonus;
     }

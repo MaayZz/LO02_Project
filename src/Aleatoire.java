@@ -2,11 +2,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+/**
+ * Stratégie qui choisit une carte et une borne disponibles au hasard
+ */
 public class Aleatoire implements Strategie {
     private static final long serialVersionUID = 1L;
 
     private final Random random;
 
+    /**
+     * Crée une stratégie aléatoire
+     */
     public Aleatoire() {
         this.random = new Random();
     }

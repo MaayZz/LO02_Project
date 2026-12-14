@@ -1,8 +1,16 @@
+/**
+ * Représente une carte Clan avec une couleur et une valeur de 1 à 9
+ */
 public class Clan extends Carte {
     private static final long serialVersionUID = 1L;
 
     private final String force;
 
+    /**
+     * Crée une carte Clan valide
+     * @param couleur couleur de la carte
+     * @param valeur force entre 1 et 9
+     */
     public Clan(Couleur couleur, int valeur) {
         super(couleur, valeur);
         if (couleur == null) {
@@ -14,6 +22,10 @@ public class Clan extends Carte {
         this.force = String.valueOf(valeur);
     }
 
+    /**
+     * Retourne la force sous forme de texte
+     * @return texte de la force
+     */
     public String getForce() {
         return force;
     }

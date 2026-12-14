@@ -3,16 +3,23 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+/**
+ * Représente une des 9 bornes de la frontière entre les deux joueurs
+ */
 public class Borne implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    private final int numero; // 1 a 9 qui identifie la borne
-    private int capaciteMax; // 3 carte par defaut, 4 avec Combat de Boue
-    private final List<Carte> cartesJoueur1; // main associee au joueur1
-    private final List<Carte> cartesJoueur2; // main associee au joueur2
-    private Joueur proprietaire; // null tant que non revendiquee
-    private Joueur premierComplet; // Departage en cas d'egalite de combinaison
+    private final int numero;
+    private int capaciteMax; // 3 cartes par défaut, 4 avec Combat de Boue
+    private final List<Carte> cartesJoueur1;
+    private final List<Carte> cartesJoueur2;
+    private Joueur proprietaire;
+    private Joueur premierComplet; // Sert à départager en cas d'égalité
 
+    /**
+     * Crée une borne vide avec son numéro entre 1 et 9
+     * @param numero numéro de la borne
+     */
     public Borne(int numero) {
         if (numero < 1 || numero > 9) {
             throw new IllegalArgumentException("Le numéro d'une borne doit être compris entre 1 et 9.");
@@ -21,10 +28,15 @@ public class Borne implements Serializable {
         this.capaciteMax = 3;
         this.cartesJoueur1 = new ArrayList<>();
         this.cartesJoueur2 = new ArrayList<>();
-        this.proprietaire = null; // initialiser a null au depart car aucun joueur ne possede la borne 
-        this.premierComplet = null; // de meme ici, aucun departage n'est fait au depart sur la borne
+        this.proprietaire = null;
+        this.premierComplet = null;
     }
 
+    /**
+     * Ajoute une carte du côté d'un des deux joueurs
+     * @param indexJoueur numéro du joueur (1 ou 2)
+     * @param carte carte à poser
+     */
     public void ajouterCarte(int indexJoueur, Carte carte) {
         if (estRevendiquee()) {
             throw new IllegalStateException("Impossible de poser une carte : la borne " + numero + " est deja revendiquee.");
@@ -39,19 +51,30 @@ public class Borne implements Serializable {
         camp.add(carte);
     }
 
+    /**
+     * Enregistre le premier joueur à avoir rempli son côté de la borne
+     * @param joueur joueur concerné
+     */
     public void enregistrerPremierComplet(Joueur joueur) {
         if (this.premierComplet == null) {
             this.premierComplet = joueur;
         }
     }
 
+    /**
+     * Passe la capacité de la borne à 4 cartes par côté
+     */
     public void activerCombatDeBoue() {
         if (estRevendiquee()) {
             throw new IllegalStateException("Impossible d'activer Combat de Boue sur une borne deja revendiquee.");
         }
-        this.capaciteMax = 4; // on initialise le nombre de carte sur la borne a 4 au maximum
+        this.capaciteMax = 4;
     }
 
+    /**
+     * Attribue définitivement la borne au joueur gagnant
+     * @param gagnant joueur qui remporte la borne
+     */
     public void revendiquer(Joueur gagnant) {
         if (estRevendiquee()) {
             throw new IllegalStateException("La borne " + numero + " est deja revendiquee.");
@@ -62,10 +85,19 @@ public class Borne implements Serializable {
         this.proprietaire = gagnant;
     }
 
+    /**
+     * Vérifie si un côté de la borne est plein
+     * @param indexJoueur numéro du joueur (1 ou 2)
+     * @return true si le côté contient le maximum de cartes
+     */
     public boolean estCompletPour(int indexJoueur) {
         return getCamp(indexJoueur).size() == capaciteMax;
     }
 
+    /**
+     * Indique si la borne a déjà été gagnée
+     * @return true si revendiquée
+     */
     public boolean estRevendiquee() {
         return proprietaire != null;
     }
@@ -76,11 +108,40 @@ public class Borne implements Serializable {
         throw new IllegalArgumentException("Index joueur invalide (attendu 1 ou 2) : " + indexJoueur);
     }
 
+    /**
+     * Retourne le numéro de la borne
+     * @return numéro entre 1 et 9
+     */
     public int getNumero() { return numero; }
+
+    /**
+     * Retourne le nombre maximal de cartes par côté
+     * @return 3 ou 4
+     */
     public int getCapaciteMax() { return capaciteMax; }
+
+    /**
+     * Retourne les cartes posées par le joueur 1
+     * @return liste non modifiable
+     */
     public List<Carte> getCartesJoueur1() { return Collections.unmodifiableList(cartesJoueur1); }
+
+    /**
+     * Retourne les cartes posées par le joueur 2
+     * @return liste non modifiable
+     */
     public List<Carte> getCartesJoueur2() { return Collections.unmodifiableList(cartesJoueur2); }
+
+    /**
+     * Retourne le joueur qui a gagné cette borne
+     * @return propriétaire ou null si libre
+     */
     public Joueur getProprietaire() { return proprietaire; }
+
+    /**
+     * Retourne le joueur ayant complété son côté en premier
+     * @return joueur ou null
+     */
     public Joueur getPremierComplet() { return premierComplet; }
 
     @Override

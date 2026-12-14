@@ -1,3 +1,6 @@
+/**
+ * Liste des capacités spéciales des cartes Tactiques
+ */
 public enum CapaciteTactique {
     JOKER("Joker", CategorieTactique.TROUPE_ELITE, "Carte Clan de couleur et de valeur (1 a 9) au choix."),
     ESPION("Espion", CategorieTactique.TROUPE_ELITE, "Carte Clan de valeur 7 et de couleur au choix."),
@@ -9,6 +12,9 @@ public enum CapaciteTactique {
     BANSHEE("Banshee", CategorieTactique.RUSE, "Defaussez une carte adverse d'une borne libre."),
     TRAITRE("Traitre", CategorieTactique.RUSE, "Prenez une carte Clan adverse d'une borne libre vers votre cote.");
 
+    /**
+     * Famille de la carte Tactique
+     */
     public enum CategorieTactique {
         TROUPE_ELITE,
         MODE_COMBAT,
@@ -25,14 +31,26 @@ public enum CapaciteTactique {
         this.description = description;
     }
 
+    /**
+     * Retourne le nom de la carte Tactique
+     * @return nom de la capacité
+     */
     public String getNom() {
         return nom;
     }
 
+    /**
+     * Retourne la catégorie de la capacité
+     * @return catégorie de la carte
+     */
     public CategorieTactique getCategorie() {
         return categorie;
     }
 
+    /**
+     * Retourne le texte d'explication de l'effet
+     * @return description de l'effet
+     */
     public String getDescription() {
         return description;
     }

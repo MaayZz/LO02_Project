@@ -1,3 +1,6 @@
+/**
+ * Couleurs possibles pour les cartes Clan du jeu
+ */
 public enum Couleur {
     ROUGE("Rouge"),
     BLEU("Bleu"),
@@ -12,6 +15,10 @@ public enum Couleur {
         this.nom = nom;
     }
 
+    /**
+     * Retourne le nom lisible de la couleur
+     * @return nom de la couleur
+     */
     public String getNom() {
         return nom;
     }

@@ -3,9 +3,18 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Évalue une borne en mode Colin-Maillard (uniquement la somme des cartes)
+ */
 public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
     private static final long serialVersionUID = 1L;
 
+    /**
+     * Additionne les valeurs des cartes d'un joueur sur la borne
+     * @param borne borne à évaluer
+     * @param indexJoueur numéro du joueur (1 ou 2)
+     * @return combinaison de type SOMME
+     */
     @Override
     public Combinaison evaluer(Borne borne, int indexJoueur) {
         if (borne == null) {
@@ -21,8 +30,14 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
         return new Combinaison(Combinaison.TypeCombinaison.SOMME, somme);
     }
 
-
-
+    /**
+     * Détermine le gagnant en comparant les sommes (avec preuve irréfutable si un côté est incomplet)
+     * @param borne borne concernée
+     * @param joueur1 premier joueur
+     * @param joueur2 deuxième joueur
+     * @param cartesVisibles cartes déjà posées sur le plateau
+     * @return joueur gagnant ou null
+     */
     @Override
     public Joueur determinerGagnant(Borne borne, Joueur joueur1, Joueur joueur2, List<Carte> cartesVisibles) {
         if (borne == null || joueur1 == null || joueur2 == null) {
@@ -35,19 +50,21 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
         boolean complet1 = borne.estCompletPour(1);
         boolean complet2 = borne.estCompletPour(2);
 
+        // Si les deux côtés sont pleins on compare les sommes directement
         if (complet1 && complet2) {
             Combinaison comb1 = evaluer(borne, 1);
             Combinaison comb2 = evaluer(borne, 2);
             int cmp = comb1.compareTo(comb2);
-            if (cmp > 0) { // joueur1 a une combinaison plus forte
+            if (cmp > 0) {
                 return joueur1;
             }
-            if (cmp < 0) { // joueur2 a une combinaison plus forte
+            if (cmp < 0) {
                 return joueur2;
             }
-            return borne.getPremierComplet(); // egalite de combinaison, on retourne le joueur qui a complete en premier
-        }////
+            return borne.getPremierComplet();
+        }
 
+        // Si un seul côté est plein on vérifie si l'adversaire peut encore dépasser la somme
         if (complet1 && !complet2) {
             Combinaison comb1 = evaluer(borne, 1);
             int sommeMaxAdversaire = calculerSommeMaximalePossible(borne, 2, cartesVisibles);
@@ -71,8 +88,6 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
         return null;
     }
 
-
-
     private List<Carte> getCartesCamp(Borne borne, int indexJoueur) {
         if (indexJoueur == 1) {
             return borne.getCartesJoueur1();
@@ -82,8 +97,6 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
         }
         throw new IllegalArgumentException("Index joueur invalide (attendu 1 ou 2) : " + indexJoueur);
     }
-
-
 
     private int calculerSommeMaximalePossible(Borne borne, int indexJoueurCible, List<Carte> cartesVisibles) {
         int sommeActuelle = evaluer(borne, indexJoueurCible).getSomme();
@@ -96,30 +109,28 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
         valeursDisponibles.sort(Comparator.reverseOrder());
 
         int ajoutMax = 0;
-        int nbPris = Math.min(placesRestantes, valeursDisponibles.size()); // on prend le minimum entre les places restantes et le nombre de valeurs disponibles
+        int nbPris = Math.min(placesRestantes, valeursDisponibles.size());
         for (int i = 0; i < nbPris; i++) {
             ajoutMax += valeursDisponibles.get(i);
         }
-        // Dans le cas ou le nombre de valeurs disponibles est inférieur au nombre de places restantes, on ajoute la valeur maximale possible (9) pour chaque place restante pour etre sur de ne pas sous-estimer la somme maximale possible.
+        // Si il manque des valeurs on complète avec 9 pour ne jamais sous-estimer
         if (nbPris < placesRestantes) {
             ajoutMax += (placesRestantes - nbPris) * 9;
         }
         return sommeActuelle + ajoutMax;
     }
 
-
-
     private List<Integer> getValeursClanDisponibles(List<Carte> cartesVisibles) {
         List<Integer> toutesValeurs = new ArrayList<>();
-        for (int i= 0; i < Couleur.values().length; i++) { // on parcourt toutes les couleurs pour ajouter les valeurs de 1 à 9 pour chaque couleur
+        for (int i= 0; i < Couleur.values().length; i++) {
             for (int v = 1; v <= 9; v++) {
-                toutesValeurs.add(v); // on ajoute la valeur v pour chaque couleur
+                toutesValeurs.add(v);
             }
         }
-        if (cartesVisibles != null) { // on ne prend que les cartes visibles
-            for (Carte visible : cartesVisibles) { // on parcourt toutes les cartes visibles
+        if (cartesVisibles != null) {
+            for (Carte visible : cartesVisibles) {
                 if (visible != null && !visible.estTactique()) { 
-                    toutesValeurs.remove(Integer.valueOf(visible.getValeur())); // on retire les cartes visibles de la liste des valeurs disponibles
+                    toutesValeurs.remove(Integer.valueOf(visible.getValeur()));
                 }
             }
         }

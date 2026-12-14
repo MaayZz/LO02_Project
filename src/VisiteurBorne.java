@@ -1,9 +1,24 @@
 import java.util.List;
 
+/**
+ * Interface des évaluateurs de bornes (patron Visiteur)
+ */
 public interface VisiteurBorne {
-    // Evalue la combinaison de cartes posee par le joueur (index 1 ou 2) sur la borne.
+    /**
+     * Évalue la combinaison posée par un joueur sur une borne
+     * @param borne borne à analyser
+     * @param indexJoueur numéro du joueur (1 ou 2)
+     * @return combinaison calculée
+     */
     Combinaison evaluer(Borne borne, int indexJoueur);
 
-    // Determine le joueur gagnant de la borne (ou null si la borne ne peut pas encore etre revendiquee).
+    /**
+     * Détermine le gagnant d'une borne ou null si elle reste libre
+     * @param borne borne concernée
+     * @param joueur1 premier joueur
+     * @param joueur2 deuxième joueur
+     * @param cartesVisibles cartes déjà visibles sur le plateau
+     * @return joueur gagnant ou null
+     */
     Joueur determinerGagnant(Borne borne, Joueur joueur1, Joueur joueur2, List<Carte> cartesVisibles);
 }

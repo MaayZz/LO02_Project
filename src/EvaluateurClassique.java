@@ -78,10 +78,9 @@ public class EvaluateurClassique implements VisiteurBorne, Serializable {
         Joueur joueurComplet = j1Complet ? joueur1 : joueur2;
 
         Combinaison combComplet = evaluer(borne, indexComplet);
-        Combinaison meilleurePossibleAdversaire = calculerMeilleureCombinaisonPossible(
-                borne, indexIncomplet, cartesVisibles);
+        boolean completEstPremier = joueurComplet.equals(borne.getPremierComplet());
 
-        if (combComplet.compareTo(meilleurePossibleAdversaire) > 0) {
+        if (!adversairePeutBattre(borne, indexIncomplet, cartesVisibles, combComplet, completEstPremier)) {
             return joueurComplet;
         }
         return null;
@@ -137,27 +136,36 @@ public class EvaluateurClassique implements VisiteurBorne, Serializable {
             return liste;
         }
 
-        String nom = carte.getClass().getSimpleName().toLowerCase();
-        if (nom.contains("joker")) {
-            for (Couleur c : Couleur.values()) {
-                for (int v = 1; v <= 9; v++) {
-                    liste.add(new CarteConcrete(v, c));
-                }
+        if (carte instanceof Tactique t) {
+            switch (t.getCapacite()) {
+                case JOKER:
+                    for (Couleur c : Couleur.values()) {
+                        for (int v = 1; v <= 9; v++) {
+                            liste.add(new CarteConcrete(v, c));
+                        }
+                    }
+                    return liste;
+                case ESPION:
+                    for (Couleur c : Couleur.values()) {
+                        liste.add(new CarteConcrete(7, c));
+                    }
+                    return liste;
+                case PORTE_BOUCLIER:
+                    for (Couleur c : Couleur.values()) {
+                        for (int v = 1; v <= 3; v++) {
+                            liste.add(new CarteConcrete(v, c));
+                        }
+                    }
+                    return liste;
+                default:
+                    int v = Math.max(0, carte.getValeur());
+                    liste.add(new CarteConcrete(v, carte.getCouleur()));
+                    return liste;
             }
-        } else if (nom.contains("espion")) {
-            for (Couleur c : Couleur.values()) {
-                liste.add(new CarteConcrete(7, c));
-            }
-        } else if (nom.contains("bouclier")) {
-            for (Couleur c : Couleur.values()) {
-                for (int v = 1; v <= 3; v++) {
-                    liste.add(new CarteConcrete(v, c));
-                }
-            }
-        } else {
-            int v = Math.max(0, carte.getValeur());
-            liste.add(new CarteConcrete(v, carte.getCouleur()));
         }
+
+        int v = Math.max(0, carte.getValeur());
+        liste.add(new CarteConcrete(v, carte.getCouleur()));
         return liste;
     }
 
@@ -229,50 +237,77 @@ public class EvaluateurClassique implements VisiteurBorne, Serializable {
         return true;
     }
 
-    // Calcule la meilleure combinaison que l'adversaire peut encore faire avec les cartes restantes
-    private Combinaison calculerMeilleureCombinaisonPossible(Borne borne, int indexJoueurIncomplet, List<Carte> cartesVisibles) {
-
+    // Vérifie avec arrêt anticipé si l'adversaire peut encore battre la combinaison cible
+    private boolean adversairePeutBattre(Borne borne, int indexJoueurIncomplet, List<Carte> cartesVisibles,
+                                         Combinaison cible, boolean completEstPremier) {
         List<Carte> dejaPosees = new ArrayList<>(getCartesCamp(borne, indexJoueurIncomplet));
         int placesRestantes = borne.getCapaciteMax() - dejaPosees.size();
         if (placesRestantes <= 0) {
-            return evaluerListeCartes(dejaPosees);
+            Combinaison actuelle = evaluerListeCartes(dejaPosees);
+            return estMeilleureOuEgaliteGagnante(actuelle, cible, completEstPremier);
         }
 
-        List<CarteConcrete> poolDisponible = getCartesClanDisponibles(cartesVisibles);
-        int nbJokersMax = Math.min(placesRestantes, 2);
-        for (int j = 0; j < nbJokersMax; j++) {
-            for (Couleur c : Couleur.values()) {
-                for (int v = 1; v <= 9; v++) {
-                    poolDisponible.add(new CarteConcrete(v, c));
-                }
+        List<Carte> poolDisponible = new ArrayList<>();
+        for (CarteConcrete cc : getCartesClanDisponibles(cartesVisibles)) {
+            poolDisponible.add(new CarteClanSimulee(cc.couleur, cc.valeur));
+        }
+
+        Parametre param = Parametre.getParametre();
+        if (param.estVarianteActive() || param.estExtensionActive()) {
+            if (!contientJoker(dejaPosees) && compterJokersVisibles(cartesVisibles) < 2) {
+                poolDisponible.add(0, new Tactique(CapaciteTactique.JOKER));
             }
         }
 
-        return chercherMeilleurComplement(dejaPosees, poolDisponible, 0, placesRestantes);
+        return chercherComplementGagnant(dejaPosees, poolDisponible, 0, placesRestantes, cible, completEstPremier);
     }
 
-    private Combinaison chercherMeilleurComplement(List<Carte> base, List<CarteConcrete> pool, int indexDepart, int restantAChoisir) {
-
+    private boolean chercherComplementGagnant(List<Carte> base, List<Carte> pool, int indexDepart,
+                                            int restantAChoisir, Combinaison cible, boolean completEstPremier) {
         if (restantAChoisir == 0) {
-            return evaluerListeCartes(base);
+            Combinaison candidate = evaluerListeCartes(base);
+            return estMeilleureOuEgaliteGagnante(candidate, cible, completEstPremier);
         }
 
-        Combinaison meilleure = new Combinaison(Combinaison.TypeCombinaison.SOMME, 0);
         for (int i = indexDepart; i <= pool.size() - restantAChoisir; i++) {
-            CarteConcrete candidate = pool.get(i);
-            // On saute les doublons au même niveau de recherche
+            Carte candidate = pool.get(i);
             if (i > indexDepart && candidate.equals(pool.get(i - 1))) {
                 continue;
             }
-            base.add(new carteClanSimulee(candidate.couleur, candidate.valeur));
-            Combinaison res = chercherMeilleurComplement(base, pool, i + 1, restantAChoisir - 1);
+            base.add(candidate);
+            boolean gagne = chercherComplementGagnant(base, pool, i + 1, restantAChoisir - 1, cible, completEstPremier);
             base.remove(base.size() - 1);
-
-            if (res.compareTo(meilleure) > 0) {
-                meilleure = res;
+            if (gagne) {
+                return true;
             }
         }
-        return meilleure;
+        return false;
+    }
+
+    private boolean estMeilleureOuEgaliteGagnante(Combinaison candidate, Combinaison cible, boolean completEstPremier) {
+        int cmp = candidate.compareTo(cible);
+        return cmp > 0 || (cmp == 0 && !completEstPremier);
+    }
+
+    private boolean contientJoker(List<Carte> cartes) {
+        for (Carte c : cartes) {
+            if (c instanceof Tactique t && t.getCapacite() == CapaciteTactique.JOKER) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int compterJokersVisibles(List<Carte> cartesVisibles) {
+        int nb = 0;
+        if (cartesVisibles != null) {
+            for (Carte c : cartesVisibles) {
+                if (c instanceof Tactique t && t.getCapacite() == CapaciteTactique.JOKER) {
+                    nb++;
+                }
+            }
+        }
+        return nb;
     }
 
     private List<CarteConcrete> getCartesClanDisponibles(List<Carte> cartesVisibles) {
@@ -327,10 +362,10 @@ public class EvaluateurClassique implements VisiteurBorne, Serializable {
         }
     }
 
-    private static final class carteClanSimulee extends Carte {
+    private static final class CarteClanSimulee extends Carte {
         private static final long serialVersionUID = 1L;
 
-        carteClanSimulee(Couleur couleur, int valeur) {
+        CarteClanSimulee(Couleur couleur, int valeur) {
             super(couleur, valeur);
         }
 

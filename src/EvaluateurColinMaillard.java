@@ -24,10 +24,37 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
         int somme = 0;
         for (Carte carte : cartesCamp) {
             if (carte != null) {
-                somme += carte.getValeur();
+                somme += getValeurEffective(carte);
             }
         }
         return new Combinaison(Combinaison.TypeCombinaison.SOMME, somme);
+    }
+
+    /**
+     * Retourne la valeur maximale utilisable d'une carte en mode Colin-Maillard
+     * @param carte carte à évaluer
+     * @return valeur effective de la carte
+     */
+    private int getValeurEffective(Carte carte) {
+        if (!carte.estTactique()) {
+            return carte.getValeur();
+        }
+        if (carte.getValeur() > 0) {
+            return carte.getValeur();
+        }
+        if (carte instanceof Tactique t) {
+            switch (t.getCapacite()) {
+                case JOKER:
+                    return 9;
+                case ESPION:
+                    return 7;
+                case PORTE_BOUCLIER:
+                    return 3;
+                default:
+                    return 0;
+            }
+        }
+        return 0;
     }
 
     /**
@@ -100,12 +127,34 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
 
     private int calculerSommeMaximalePossible(Borne borne, int indexJoueurCible, List<Carte> cartesVisibles) {
         int sommeActuelle = evaluer(borne, indexJoueurCible).getSomme();
-        int placesRestantes = borne.getCapaciteMax() - getCartesCamp(borne, indexJoueurCible).size();
+        List<Carte> campCible = getCartesCamp(borne, indexJoueurCible);
+        int placesRestantes = borne.getCapaciteMax() - campCible.size();
         if (placesRestantes <= 0) {
             return sommeActuelle;
         }
 
         List<Integer> valeursDisponibles = getValeursClanDisponibles(cartesVisibles);
+        Parametre param = Parametre.getParametre();
+        if (param.estVarianteActive() || param.estExtensionActive()) {
+            boolean dejaJoker = false;
+            for (Carte c : campCible) {
+                if (c instanceof Tactique t && t.getCapacite() == CapaciteTactique.JOKER) {
+                    dejaJoker = true;
+                    break;
+                }
+            }
+            int jokersVisibles = 0;
+            if (cartesVisibles != null) {
+                for (Carte c : cartesVisibles) {
+                    if (c instanceof Tactique t && t.getCapacite() == CapaciteTactique.JOKER) {
+                        jokersVisibles++;
+                    }
+                }
+            }
+            if (!dejaJoker && jokersVisibles < 2) {
+                valeursDisponibles.add(9);
+            }
+        }
         valeursDisponibles.sort(Comparator.reverseOrder());
 
         int ajoutMax = 0;

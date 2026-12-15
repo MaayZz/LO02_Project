@@ -1,3 +1,9 @@
+package modele.joueurs;
+
+import modele.cartes.Carte;
+import modele.plateau.Plateau;
+import vue.VueConsole;
+
 /**
  * Joueur humain qui saisit ses choix depuis la console
  */

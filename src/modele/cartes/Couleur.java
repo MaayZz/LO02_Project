@@ -1,3 +1,5 @@
+package modele.cartes;
+
 /**
  * Couleurs possibles pour les cartes Clan du jeu
  */

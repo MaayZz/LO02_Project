@@ -1,4 +1,8 @@
+package modele.joueurs;
+
 import java.io.Serializable;
+import modele.cartes.Carte;
+import modele.plateau.Plateau;
 
 /**
  * Interface des stratégies de jeu pour un joueur virtuel

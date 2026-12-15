@@ -1,7 +1,11 @@
+package modele.plateau;
+
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import modele.cartes.Carte;
+import modele.joueurs.Joueur;
 
 /**
  * Représente le plateau complet avec les 9 bornes de la frontière

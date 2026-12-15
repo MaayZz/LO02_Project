@@ -1,5 +1,10 @@
+package modele.joueurs;
+
 import java.io.Serializable;
 import java.util.Objects;
+import modele.cartes.Carte;
+import modele.cartes.Main;
+import modele.plateau.Plateau;
 
 /**
  * Classe abstraite commune aux joueurs humains et virtuels

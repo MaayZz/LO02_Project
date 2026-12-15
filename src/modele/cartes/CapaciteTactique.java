@@ -1,3 +1,5 @@
+package modele.cartes;
+
 /**
  * Liste des capacités spéciales des cartes Tactiques
  */

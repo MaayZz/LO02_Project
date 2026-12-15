@@ -1,3 +1,5 @@
+package modele.plateau;
+
 import java.io.Serializable;
 import java.util.Objects;
 

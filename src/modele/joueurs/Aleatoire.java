@@ -1,6 +1,13 @@
+package modele.joueurs;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import modele.cartes.CapaciteTactique;
+import modele.cartes.Carte;
+import modele.cartes.Tactique;
+import modele.plateau.Borne;
+import modele.plateau.Plateau;
 
 /**
  * Stratégie qui choisit une carte et une borne disponibles au hasard

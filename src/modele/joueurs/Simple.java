@@ -1,5 +1,12 @@
+package modele.joueurs;
+
 import java.util.ArrayList;
 import java.util.List;
+import modele.cartes.CapaciteTactique;
+import modele.cartes.Carte;
+import modele.cartes.Tactique;
+import modele.plateau.Borne;
+import modele.plateau.Plateau;
 
 /**
  * Stratégie simple qui évalue chaque coup selon les combinaisons possibles et la défense des bornes

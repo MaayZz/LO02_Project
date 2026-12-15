@@ -1,8 +1,16 @@
+package vue;
+
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Scanner;
+import modele.cartes.Carte;
+import modele.cartes.Couleur;
+import modele.cartes.Tactique;
+import modele.joueurs.Joueur;
+import modele.plateau.Borne;
+import modele.plateau.Plateau;
 
 /**
  * Interface en ligne de commande pour afficher le jeu et lire les choix du joueur

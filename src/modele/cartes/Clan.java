@@ -1,3 +1,5 @@
+package modele.cartes;
+
 /**
  * Représente une carte Clan avec une couleur et une valeur de 1 à 9
  */

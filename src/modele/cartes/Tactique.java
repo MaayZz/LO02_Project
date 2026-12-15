@@ -1,3 +1,5 @@
+package modele.cartes;
+
 import java.util.Objects;
 
 /**

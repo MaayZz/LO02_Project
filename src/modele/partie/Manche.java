@@ -1,7 +1,20 @@
+package modele.partie;
+
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import modele.cartes.CapaciteTactique;
+import modele.cartes.Carte;
+import modele.cartes.Pioche;
+import modele.cartes.Tactique;
+import modele.joueurs.Joueur;
+import modele.joueurs.Physique;
+import modele.plateau.Borne;
+import modele.plateau.EvaluateurClassique;
+import modele.plateau.EvaluateurColinMaillard;
+import modele.plateau.Plateau;
+import modele.plateau.VisiteurBorne;
 
 /**
  * Gère le déroulement d'une manche (tours, cartes jouées, revendications et victoire)

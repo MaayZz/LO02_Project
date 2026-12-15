@@ -1,3 +1,5 @@
+package modele.partie;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.Serializable;
@@ -5,6 +7,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import modele.cartes.Pioche;
+import modele.joueurs.Aleatoire;
+import modele.joueurs.Joueur;
+import modele.joueurs.Physique;
+import modele.joueurs.Simple;
+import modele.joueurs.Strategie;
+import modele.joueurs.Virtuel;
+import modele.plateau.EvaluateurClassique;
+import modele.plateau.Plateau;
+import modele.plateau.VisiteurBorne;
+import vue.VueConsole;
 
 /**
  * Classe principale qui lance et gère une partie complète de Schotten Totten

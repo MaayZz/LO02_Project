@@ -1,3 +1,5 @@
+package modele.partie;
+
 import java.io.Serializable;
 
 /**

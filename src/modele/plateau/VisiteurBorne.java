@@ -1,4 +1,8 @@
+package modele.plateau;
+
 import java.util.List;
+import modele.cartes.Carte;
+import modele.joueurs.Joueur;
 
 /**
  * Interface des évaluateurs de bornes (patron Visiteur)

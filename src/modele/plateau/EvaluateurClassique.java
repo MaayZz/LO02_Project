@@ -1,7 +1,15 @@
+package modele.plateau;
+
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import modele.cartes.CapaciteTactique;
+import modele.cartes.Carte;
+import modele.cartes.Couleur;
+import modele.cartes.Tactique;
+import modele.joueurs.Joueur;
+import modele.partie.Parametre;
 
 /**
  * Évalue une borne selon les règles classiques de Schotten Totten

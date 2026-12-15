@@ -1,3 +1,8 @@
+package modele.joueurs;
+
+import modele.cartes.Carte;
+import modele.plateau.Plateau;
+
 /**
  * Joueur virtuel piloté par une stratégie de jeu
  */

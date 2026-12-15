@@ -11,6 +11,7 @@ public class Borne implements Serializable {
 
     private final int numero;
     private int capaciteMax; // 3 cartes par défaut, 4 avec Combat de Boue
+    private boolean colinMaillard;
     private final List<Carte> cartesJoueur1;
     private final List<Carte> cartesJoueur2;
     private Joueur proprietaire;
@@ -26,6 +27,7 @@ public class Borne implements Serializable {
         }
         this.numero = numero;
         this.capaciteMax = 3;
+        this.colinMaillard = false;
         this.cartesJoueur1 = new ArrayList<>();
         this.cartesJoueur2 = new ArrayList<>();
         this.proprietaire = null;
@@ -62,6 +64,57 @@ public class Borne implements Serializable {
     }
 
     /**
+     * Retire une carte d'un côté de la borne selon sa position
+     * @param indexJoueur numéro du joueur (1 ou 2)
+     * @param indexCarte indice de la carte dans le camp
+     * @return carte retirée
+     */
+    public Carte retirerCarte(int indexJoueur, int indexCarte) {
+        if (estRevendiquee()) {
+            throw new IllegalStateException("Impossible de retirer une carte : la borne " + numero + " est deja revendiquee.");
+        }
+        List<Carte> camp = getCamp(indexJoueur);
+        if (indexCarte < 0 || indexCarte >= camp.size()) {
+            throw new IndexOutOfBoundsException("Index de carte invalide sur la borne " + numero + " : " + indexCarte);
+        }
+        return camp.remove(indexCarte);
+    }
+
+    /**
+     * Retire une carte précise d'un côté de la borne
+     * @param indexJoueur numéro du joueur (1 ou 2)
+     * @param carte carte à retirer
+     * @return true si la carte était présente et a été retirée
+     */
+    public boolean retirerCarte(int indexJoueur, Carte carte) {
+        if (estRevendiquee()) {
+            throw new IllegalStateException("Impossible de retirer une carte : la borne " + numero + " est deja revendiquee.");
+        }
+        if (carte == null) {
+            throw new IllegalArgumentException("La carte a retirer ne peut pas etre null.");
+        }
+        return getCamp(indexJoueur).remove(carte);
+    }
+
+    /**
+     * Met à jour le joueur enregistré comme premier complet après un retrait de carte
+     * @param joueur1 premier joueur
+     * @param joueur2 deuxième joueur
+     */
+    public void actualiserPremierComplet(Joueur joueur1, Joueur joueur2) {
+        if (premierComplet == null) {
+            return;
+        }
+        boolean complet1 = estCompletPour(1);
+        boolean complet2 = estCompletPour(2);
+        if (premierComplet.equals(joueur1) && !complet1) {
+            premierComplet = complet2 ? joueur2 : null;
+        } else if (premierComplet.equals(joueur2) && !complet2) {
+            premierComplet = complet1 ? joueur1 : null;
+        }
+    }
+
+    /**
      * Passe la capacité de la borne à 4 cartes par côté
      */
     public void activerCombatDeBoue() {
@@ -69,6 +122,55 @@ public class Borne implements Serializable {
             throw new IllegalStateException("Impossible d'activer Combat de Boue sur une borne deja revendiquee.");
         }
         this.capaciteMax = 4;
+        if (!estCompletPour(1) && !estCompletPour(2)) {
+            this.premierComplet = null;
+        }
+    }
+
+    /**
+     * Active la règle Colin-Maillard uniquement sur cette borne
+     */
+    public void activerColinMaillard() {
+        if (estRevendiquee()) {
+            throw new IllegalStateException("Impossible d'activer Colin-Maillard sur une borne deja revendiquee.");
+        }
+        this.colinMaillard = true;
+    }
+
+    /**
+     * Indique si la borne utilise l'évaluation Colin-Maillard
+     * @return true si Colin-Maillard est actif sur cette borne
+     */
+    public boolean estColinMaillard() {
+        return colinMaillard;
+    }
+
+    /**
+     * Accepte un visiteur pour évaluer la combinaison d'un joueur sur cette borne
+     * @param visiteur évaluateur appliqué à la borne
+     * @param indexJoueur numéro du joueur (1 ou 2)
+     * @return combinaison calculée
+     */
+    public Combinaison accepterEvaluation(VisiteurBorne visiteur, int indexJoueur) {
+        if (visiteur == null) {
+            throw new IllegalArgumentException("Le visiteur ne peut pas etre null.");
+        }
+        return visiteur.evaluer(this, indexJoueur);
+    }
+
+    /**
+     * Accepte un visiteur pour déterminer le gagnant éventuel de cette borne
+     * @param visiteur évaluateur appliqué à la borne
+     * @param joueur1 premier joueur
+     * @param joueur2 deuxième joueur
+     * @param cartesVisibles cartes déjà visibles sur le plateau
+     * @return joueur gagnant ou null si la borne reste libre
+     */
+    public Joueur accepter(VisiteurBorne visiteur, Joueur joueur1, Joueur joueur2, List<Carte> cartesVisibles) {
+        if (visiteur == null) {
+            throw new IllegalArgumentException("Le visiteur ne peut pas etre null.");
+        }
+        return visiteur.determinerGagnant(this, joueur1, joueur2, cartesVisibles);
     }
 
     /**

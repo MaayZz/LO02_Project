@@ -1,5 +1,4 @@
 import java.io.Serializable;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -166,9 +165,11 @@ public class Manche implements Serializable {
         if (t.getCapacite() == CapaciteTactique.JOKER && joueurActif.aPoseJoker()) {
             return "Vous avez deja pose un Joker sur votre cote de la frontiere.";
         }
-        if ((t.estTroupeElite() || t.getCapacite() == CapaciteTactique.COMBAT_DE_BOUE)
-                && !aUneBorneDisponible(indexJoueurCourant)) {
+        if (t.estTroupeElite() && !aUneBorneDisponible(indexJoueurCourant)) {
             return "Aucune borne disponible pour jouer cette carte Tactique.";
+        }
+        if (t.estModeCombat() && !aUneBorneNonRevendiquee()) {
+            return "Aucune borne libre pour jouer ce mode de combat.";
         }
         return null;
     }
@@ -189,6 +190,30 @@ public class Manche implements Serializable {
             }
         }
         return false;
+    }
+
+    private boolean aUneBorneNonRevendiquee() {
+        for (Borne borne : plateau.getBornes()) {
+            if (!borne.estRevendiquee()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int choisirBornePourModeCombat(Joueur joueurActif, Tactique carteTactique) {
+        if (joueurActif instanceof Physique p) {
+            return p.getVue().demanderChoixBorneNonRevendiquee(plateau);
+        }
+        if (aUneBorneDisponible(indexJoueurCourant)) {
+            return joueurActif.choisirBorne(plateau, carteTactique, indexJoueurCourant);
+        }
+        for (Borne borne : plateau.getBornes()) {
+            if (!borne.estRevendiquee()) {
+                return borne.getNumero();
+            }
+        }
+        throw new IllegalStateException("Aucune borne libre pour appliquer le mode de combat.");
     }
 
     private void poserCarteClan(Joueur joueurActif, Carte carte) {
@@ -225,14 +250,16 @@ public class Manche implements Serializable {
         }
 
         switch (capacite) {
-            case COLIN_MAILLARD:
-                this.evaluateurActif = new EvaluateurColinMaillard();
+            case COLIN_MAILLARD: {
+                int numeroBorne = choisirBornePourModeCombat(joueurActif, carteTactique);
+                plateau.getBorne(numeroBorne).activerColinMaillard();
                 getEvenementsModifiables().add(
-                        joueurActif.getNom() + " active Colin-Maillard (somme des valeurs uniquement).");
+                        joueurActif.getNom() + " pose Colin-Maillard sur la borne " + numeroBorne + ".");
                 break;
+            }
 
             case COMBAT_DE_BOUE: {
-                int numeroBorne = joueurActif.choisirBorne(plateau, carteTactique, indexJoueurCourant);
+                int numeroBorne = choisirBornePourModeCombat(joueurActif, carteTactique);
                 plateau.getBorne(numeroBorne).activerCombatDeBoue();
                 getEvenementsModifiables().add(
                         joueurActif.getNom() + " pose Combat de Boue sur la borne " + numeroBorne + ".");
@@ -289,22 +316,21 @@ public class Manche implements Serializable {
     private void appliquerStratege(Joueur joueurActif) {
         for (Borne source : plateau.getBornes()) {
             if (!source.estRevendiquee()) {
-                List<Carte> campSource = getListeModifiableCamp(source, indexJoueurCourant);
+                List<Carte> campSource = getCartesCamp(source, indexJoueurCourant);
                 if (!campSource.isEmpty()) {
-                    Carte carteADeplacer = campSource.remove(campSource.size() - 1);
+                    Carte carteADeplacer = source.retirerCarte(indexJoueurCourant, campSource.size() - 1);
+                    source.actualiserPremierComplet(joueur1, joueur2);
                     for (Borne cible : plateau.getBornes()) {
-                        if (cible != source && !cible.estRevendiquee()) {
-                            List<Carte> campCible = getListeModifiableCamp(cible, indexJoueurCourant);
-                            if (campCible.size() < cible.getCapaciteMax()) {
-                                campCible.add(carteADeplacer);
-                                if (cible.estCompletPour(indexJoueurCourant)) {
-                                    cible.enregistrerPremierComplet(joueurActif);
-                                }
-                                return;
+                        if (cible != source && !cible.estRevendiquee() && !cible.estCompletPour(indexJoueurCourant)) {
+                            cible.ajouterCarte(indexJoueurCourant, carteADeplacer);
+                            if (cible.estCompletPour(indexJoueurCourant)) {
+                                cible.enregistrerPremierComplet(joueurActif);
                             }
+                            return;
                         }
                     }
                     // Si aucune borne cible n'est libre la carte est défaussée
+                    mettreAJourEtatJoker(joueurActif, indexJoueurCourant);
                     return;
                 }
             }
@@ -315,9 +341,11 @@ public class Manche implements Serializable {
         int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
         for (Borne borne : plateau.getBornes()) {
             if (!borne.estRevendiquee()) {
-                List<Carte> campAdverse = getListeModifiableCamp(borne, indexAdversaire);
+                List<Carte> campAdverse = getCartesCamp(borne, indexAdversaire);
                 if (!campAdverse.isEmpty()) {
-                    campAdverse.remove(campAdverse.size() - 1);
+                    borne.retirerCarte(indexAdversaire, campAdverse.size() - 1);
+                    borne.actualiserPremierComplet(joueur1, joueur2);
+                    mettreAJourEtatJoker(adversaire, indexAdversaire);
                     return;
                 }
             }
@@ -328,21 +356,19 @@ public class Manche implements Serializable {
         int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
         for (Borne source : plateau.getBornes()) {
             if (!source.estRevendiquee()) {
-                List<Carte> campAdverse = getListeModifiableCamp(source, indexAdversaire);
+                List<Carte> campAdverse = getCartesCamp(source, indexAdversaire);
                 for (int i = campAdverse.size() - 1; i >= 0; i--) {
                     Carte carte = campAdverse.get(i);
                     if (!carte.estTactique()) {
                         for (Borne cible : plateau.getBornes()) {
-                            if (!cible.estRevendiquee()) {
-                                List<Carte> campActif = getListeModifiableCamp(cible, indexJoueurCourant);
-                                if (campActif.size() < cible.getCapaciteMax()) {
-                                    campAdverse.remove(i);
-                                    campActif.add(carte);
-                                    if (cible.estCompletPour(indexJoueurCourant)) {
-                                        cible.enregistrerPremierComplet(joueurActif);
-                                    }
-                                    return;
+                            if (!cible.estRevendiquee() && !cible.estCompletPour(indexJoueurCourant)) {
+                                source.retirerCarte(indexAdversaire, i);
+                                source.actualiserPremierComplet(joueur1, joueur2);
+                                cible.ajouterCarte(indexJoueurCourant, carte);
+                                if (cible.estCompletPour(indexJoueurCourant)) {
+                                    cible.enregistrerPremierComplet(joueurActif);
                                 }
+                                return;
                             }
                         }
                     }
@@ -351,25 +377,34 @@ public class Manche implements Serializable {
         }
     }
 
-    // Accède à la liste des cartes d'un camp pour pouvoir déplacer ou retirer une carte
-    @SuppressWarnings("unchecked")
-    private List<Carte> getListeModifiableCamp(Borne borne, int indexJoueur) {
-        try {
-            String nomChamp = (indexJoueur == 1) ? "cartesJoueur1" : "cartesJoueur2";
-            Field champ = Borne.class.getDeclaredField(nomChamp);
-            champ.setAccessible(true);
-            return (List<Carte>) champ.get(borne);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Impossible d'accéder aux cartes de la borne.", e);
+    private List<Carte> getCartesCamp(Borne borne, int indexJoueur) {
+        return (indexJoueur == 1) ? borne.getCartesJoueur1() : borne.getCartesJoueur2();
+    }
+
+    private void mettreAJourEtatJoker(Joueur joueur, int indexJoueur) {
+        boolean jokerPresent = false;
+        for (Borne borne : plateau.getBornes()) {
+            for (Carte carte : getCartesCamp(borne, indexJoueur)) {
+                if (carte instanceof Tactique t && t.getCapacite() == CapaciteTactique.JOKER) {
+                    jokerPresent = true;
+                    break;
+                }
+            }
+            if (jokerPresent) {
+                break;
+            }
         }
+        joueur.setAPoseJoker(jokerPresent);
     }
 
     private void verifierRevendications() {
         List<Carte> cartesVisibles = plateau.getToutesLesCartesVisibles();
         for (Borne borne : plateau.getBornes()) {
             if (!borne.estRevendiquee()) {
-                Joueur gagnantBorne = evaluateurActif.determinerGagnant(
-                        borne, joueur1, joueur2, cartesVisibles);
+                VisiteurBorne evaluateurBorne = borne.estColinMaillard()
+                        ? new EvaluateurColinMaillard()
+                        : evaluateurActif;
+                Joueur gagnantBorne = borne.accepter(evaluateurBorne, joueur1, joueur2, cartesVisibles);
                 if (gagnantBorne != null) {
                     borne.revendiquer(gagnantBorne);
                     getEvenementsModifiables().add(

@@ -105,7 +105,7 @@ public class VueConsole {
             String colJ2 = formaterCartesCamp(borne.getCartesJoueur2());
             String colEtat = borne.estRevendiquee()
                     ? "Gagnee: " + borne.getProprietaire().getNom()
-                    : "Libre";
+                    : (borne.estColinMaillard() ? "Libre [CM]" : "Libre");
 
             System.out.println("| " + ajusterTexte(colBorne, LARGEUR_COL_BORNE)
                     + " | " + ajusterTexte(colJ1, LARGEUR_COL_CAMP)
@@ -233,6 +233,31 @@ public class VueConsole {
             }
             if (borne.estCompletPour(indexJoueur)) {
                 afficherErreur("Votre cote sur cette borne est deja plein.");
+                continue;
+            }
+            return numero;
+        }
+    }
+
+    /**
+     * Demande au joueur le numéro d'une borne non revendiquée entre 1 et 9
+     * @param plateau plateau actuel
+     * @return numéro de la borne choisie
+     */
+    public int demanderChoixBorneNonRevendiquee(Plateau plateau) {
+        if (plateau == null) {
+            throw new IllegalArgumentException("Le plateau ne peut pas etre null.");
+        }
+        while (true) {
+            System.out.print("Choisissez le numero d'une borne libre (1-9) : ");
+            int numero = lireEntier();
+            if (numero < 1 || numero > Plateau.NOMBRE_BORNES) {
+                afficherErreur("Numero de borne invalide (attendu entre 1 et 9).");
+                continue;
+            }
+            Borne borne = plateau.getBorne(numero);
+            if (borne.estRevendiquee()) {
+                afficherErreur("Cette borne est deja revendiquee.");
                 continue;
             }
             return numero;

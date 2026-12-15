@@ -126,6 +126,10 @@ public class VueConsole {
             }
             System.out.println(infos);
         }
+        List<Carte> defausse = plateau.getDefausse();
+        if (!defausse.isEmpty()) {
+            System.out.println("Defausse (" + defausse.size() + ") : " + formaterCartesCamp(defausse));
+        }
     }
 
     /**
@@ -190,13 +194,26 @@ public class VueConsole {
      * @return carte choisie ou null si sortie demandée
      */
     public Carte demanderChoixCarte(Joueur joueur) {
+        return demanderChoixCarte(joueur, false);
+    }
+
+    /**
+     * Demande au joueur humain de choisir une carte à jouer avec option de passer
+     * @param joueur joueur qui doit choisir
+     * @param peutPasser indique si le joueur est autorisé à passer son tour
+     * @return carte choisie ou null si sortie demandée
+     */
+    public Carte demanderChoixCarte(Joueur joueur, boolean peutPasser) {
         if (joueur == null || joueur.getMain().estVide()) {
             throw new IllegalStateException("La main du joueur est vide.");
         }
         afficherMain(joueur);
         int taille = joueur.getMain().getTaille();
         while (true) {
-            System.out.print("Choisissez une carte (1-" + taille + ") ou 0 pour quitter : ");
+            String invite = peutPasser
+                    ? "Choisissez une carte (1-" + taille + "), ou 0 pour quitter : "
+                    : "Choisissez une carte (1-" + taille + ") ou 0 pour quitter : ";
+            System.out.print(invite);
             String ligne = scanner.nextLine().trim().toLowerCase();
             if (ligne.equals("0") || ligne.equals("q")) {
                 return null;
@@ -206,6 +223,81 @@ public class VueConsole {
                 return joueur.getMain().getCarte(choix - 1);
             }
             afficherErreur("Choix invalide. Entrez un nombre entre 1 et " + taille + ", ou 0 pour quitter.");
+        }
+    }
+
+    /**
+     * Demande au joueur de choisir une carte de sa main sans option de sortie
+     * @param joueur joueur concerné
+     * @param message texte d'invite affiché
+     * @return carte choisie dans la main
+     */
+    public Carte demanderChoixCarteEnMain(Joueur joueur, String message) {
+        if (joueur == null || joueur.getMain().estVide()) {
+            throw new IllegalStateException("La main du joueur est vide.");
+        }
+        afficherMain(joueur);
+        int taille = joueur.getMain().getTaille();
+        while (true) {
+            System.out.print(message + " (1-" + taille + ") : ");
+            int choix = lireEntier();
+            if (choix >= 1 && choix <= taille) {
+                return joueur.getMain().getCarte(choix - 1);
+            }
+            afficherErreur("Choix invalide. Entrez un nombre entre 1 et " + taille + ".");
+        }
+    }
+
+    /**
+     * Demande au joueur de choisir une borne parmi une liste de bornes éligibles
+     * @param bornes liste des bornes autorisées
+     * @param message texte d'invite affiché
+     * @return borne sélectionnée
+     */
+    public Borne demanderChoixBorneParmi(List<Borne> bornes, String message) {
+        if (bornes == null || bornes.isEmpty()) {
+            throw new IllegalArgumentException("La liste des bornes eligibles ne peut pas etre vide.");
+        }
+        System.out.println(message);
+        for (Borne borne : bornes) {
+            System.out.println("  Borne " + borne.getNumero()
+                    + " | J1: " + formaterCartesCamp(borne.getCartesJoueur1())
+                    + " | J2: " + formaterCartesCamp(borne.getCartesJoueur2()));
+        }
+        while (true) {
+            System.out.print("Numero de la borne : ");
+            int numero = lireEntier();
+            for (Borne borne : bornes) {
+                if (borne.getNumero() == numero) {
+                    return borne;
+                }
+            }
+            afficherErreur("Borne non eligible. Choisissez parmi les bornes proposees.");
+        }
+    }
+
+    /**
+     * Demande au joueur de choisir une carte parmi celles éligibles sur une borne
+     * @param borne borne concernée
+     * @param cartesEligibles cartes sélectionnables sur cette borne
+     * @param message texte d'invite affiché
+     * @return carte sélectionnée
+     */
+    public Carte demanderChoixCarteSurBorne(Borne borne, List<Carte> cartesEligibles, String message) {
+        if (cartesEligibles == null || cartesEligibles.isEmpty()) {
+            throw new IllegalArgumentException("Aucune carte eligible sur la borne.");
+        }
+        System.out.println(message + " (Borne " + borne.getNumero() + ")");
+        for (int i = 0; i < cartesEligibles.size(); i++) {
+            System.out.println("  [" + (i + 1) + "] " + cartesEligibles.get(i));
+        }
+        while (true) {
+            System.out.print("Choix de la carte (1-" + cartesEligibles.size() + ") : ");
+            int choix = lireEntier();
+            if (choix >= 1 && choix <= cartesEligibles.size()) {
+                return cartesEligibles.get(choix - 1);
+            }
+            afficherErreur("Choix invalide. Entrez un nombre entre 1 et " + cartesEligibles.size() + ".");
         }
     }
 

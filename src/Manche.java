@@ -18,6 +18,7 @@ public class Manche implements Serializable {
     private VisiteurBorne evaluateurActif;
     private int indexJoueurCourant;
     private Joueur vainqueur;
+    private int passesConsecutives;
     private List<String> evenementsDernierTour;
     private transient boolean sortieDemandee;
 
@@ -49,6 +50,7 @@ public class Manche implements Serializable {
         this.evaluateurActif = evaluateurInitial;
         this.indexJoueurCourant = premierJoueur;
         this.vainqueur = null;
+        this.passesConsecutives = 0;
         this.evenementsDernierTour = new ArrayList<>();
         this.sortieDemandee = false;
     }
@@ -83,10 +85,20 @@ public class Manche implements Serializable {
         Joueur joueurActif = getJoueurCourant();
         Joueur adversaire = getAdversaire();
 
-        if (!aUneBorneDisponible(indexJoueurCourant) && !joueurActif.getMain().contientCarteClan()) {
-            getEvenementsModifiables().add(joueurActif.getNom() + " passe son tour.");
-            indexJoueurCourant = (indexJoueurCourant == 1) ? 2 : 1;
-            return false;
+        boolean aucuneCarteJouable = joueurActif.getMain().estVide()
+                || trouverCarteRepli(joueurActif, adversaire) == null;
+        boolean nePeutJouerClan = !aUneBorneDisponible(indexJoueurCourant)
+                || !joueurActif.getMain().contientCarteClan();
+
+        if (aucuneCarteJouable) {
+            return gererPassageTour(joueurActif);
+        }
+
+        if (nePeutJouerClan && joueurActif instanceof Physique p) {
+            if (p.getVue().demanderConfirmation(
+                    "Vous ne pouvez plus poser de carte Clan, voulez-vous passer votre tour")) {
+                return gererPassageTour(joueurActif);
+            }
         }
 
         // Choix et vérification de la carte
@@ -97,6 +109,7 @@ public class Manche implements Serializable {
 
         // Retrait de la main et pose sur le plateau
         if (carteChoisie != null) {
+            this.passesConsecutives = 0;
             if (!joueurActif.retirerCarte(carteChoisie)) {
                 throw new IllegalStateException(
                         "La carte choisie n'est pas présente dans la main de " + joueurActif.getNom());
@@ -108,7 +121,7 @@ public class Manche implements Serializable {
                 jouerCarteTactique(joueurActif, adversaire, (Tactique) carteChoisie);
             }
         } else {
-            getEvenementsModifiables().add(joueurActif.getNom() + " passe son tour.");
+            return gererPassageTour(joueurActif);
         }
 
         // Vérification des bornes et de la victoire
@@ -124,6 +137,34 @@ public class Manche implements Serializable {
 
         indexJoueurCourant = (indexJoueurCourant == 1) ? 2 : 1;
         return false;
+    }
+
+    private boolean gererPassageTour(Joueur joueurActif) {
+        this.passesConsecutives++;
+        getEvenementsModifiables().add(joueurActif.getNom() + " passe son tour.");
+        if (this.passesConsecutives >= 2) {
+            this.vainqueur = determinerVainqueurMajorite();
+            if (this.vainqueur != null) {
+                getEvenementsModifiables().add(
+                        "Blocage mutuel : " + this.vainqueur.getNom() + " remporte la manche aux bornes controlees.");
+            }
+            return true;
+        }
+        indexJoueurCourant = (indexJoueurCourant == 1) ? 2 : 1;
+        return false;
+    }
+
+    private Joueur determinerVainqueurMajorite() {
+        int nbJ1 = 0;
+        int nbJ2 = 0;
+        for (Borne borne : plateau.getBornes()) {
+            if (joueur1.equals(borne.getProprietaire())) {
+                nbJ1++;
+            } else if (joueur2.equals(borne.getProprietaire())) {
+                nbJ2++;
+            }
+        }
+        return (nbJ2 > nbJ1) ? joueur2 : joueur1;
     }
 
     private Carte choisirCarteValide(Joueur joueurActif, Joueur adversaire) {
@@ -170,6 +211,17 @@ public class Manche implements Serializable {
         }
         if (t.estModeCombat() && !aUneBorneNonRevendiquee()) {
             return "Aucune borne libre pour jouer ce mode de combat.";
+        }
+        if (t.getCapacite() == CapaciteTactique.STRATEGE && getBornesAvecCartes(indexJoueurCourant).isEmpty()) {
+            return "Aucune de vos cartes n'est presente sur une borne libre pour jouer Stratege.";
+        }
+        int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
+        if (t.getCapacite() == CapaciteTactique.BANSHEE && getBornesAvecCartes(indexAdversaire).isEmpty()) {
+            return "Aucune carte adverse n'est presente sur une borne libre pour jouer Banshee.";
+        }
+        if (t.getCapacite() == CapaciteTactique.TRAITRE
+                && (getBornesAvecCartesClan(indexAdversaire).isEmpty() || !aUneBorneDisponible(indexJoueurCourant))) {
+            return "Impossible de jouer Traitre sans carte Clan adverse sur borne libre ou place disponible.";
         }
         return null;
     }
@@ -268,21 +320,25 @@ public class Manche implements Serializable {
 
             case CHASSEUR_DE_TETE:
                 appliquerChasseurDeTete(joueurActif);
+                plateau.ajouterDefausse(carteTactique);
                 getEvenementsModifiables().add(joueurActif.getNom() + " joue Chasseur de Tete.");
                 break;
 
             case STRATEGE:
                 appliquerStratege(joueurActif);
+                plateau.ajouterDefausse(carteTactique);
                 getEvenementsModifiables().add(joueurActif.getNom() + " joue Stratege.");
                 break;
 
             case BANSHEE:
-                appliquerBanshee(adversaire);
+                appliquerBanshee(joueurActif, adversaire);
+                plateau.ajouterDefausse(carteTactique);
                 getEvenementsModifiables().add(joueurActif.getNom() + " joue Banshee.");
                 break;
 
             case TRAITRE:
                 appliquerTraitre(joueurActif, adversaire);
+                plateau.ajouterDefausse(carteTactique);
                 getEvenementsModifiables().add(joueurActif.getNom() + " joue Traitre.");
                 break;
 
@@ -294,87 +350,227 @@ public class Manche implements Serializable {
     private void appliquerChasseurDeTete(Joueur joueurActif) {
         List<Carte> piochees = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
-            Carte c = !piocheClan.estVide() ? piocheClan.piocher() : piocheTactique.piocher();
+            Carte c = piocherSelonChoix(joueurActif);
             if (c != null) {
                 joueurActif.ajouterCarte(c);
                 piochees.add(c);
+                if (joueurActif instanceof Physique p) {
+                    p.getVue().afficherMessage("Carte piochee : " + c);
+                }
             }
         }
         int aRemettre = Math.min(2, piochees.size());
+        if (joueurActif instanceof Physique p) {
+            for (int i = 0; i < aRemettre; i++) {
+                Carte choisie = p.getVue().demanderChoixCarteEnMain(
+                        joueurActif, "Choisissez une carte a remettre sous sa pioche (" + (i + 1) + "/" + aRemettre + ")");
+                remettreSousPiocheCorrespondante(joueurActif, choisie);
+            }
+            return;
+        }
         for (int i = 0; i < aRemettre; i++) {
-            Carte carteARemettre = piochees.get(piochees.size() - 1 - i);
-            if (joueurActif.retirerCarte(carteARemettre)) {
-                if (carteARemettre.estTactique()) {
-                    piocheTactique.remettreDessous(carteARemettre);
-                } else {
-                    piocheClan.remettreDessous(carteARemettre);
+            Carte carteARemettre = trouverCarteFaiblePourDefausse(joueurActif);
+            remettreSousPiocheCorrespondante(joueurActif, carteARemettre);
+        }
+    }
+
+    private void remettreSousPiocheCorrespondante(Joueur joueurActif, Carte carte) {
+        if (carte != null && joueurActif.retirerCarte(carte)) {
+            if (carte.estTactique()) {
+                piocheTactique.remettreDessous(carte);
+            } else {
+                piocheClan.remettreDessous(carte);
+            }
+        }
+    }
+
+    private Carte trouverCarteFaiblePourDefausse(Joueur joueurActif) {
+        Carte plusFaible = null;
+        for (Carte c : joueurActif.getMain().getCartes()) {
+            if (!c.estTactique()) {
+                if (plusFaible == null || c.getValeur() < plusFaible.getValeur()) {
+                    plusFaible = c;
                 }
             }
         }
+        if (plusFaible != null) {
+            return plusFaible;
+        }
+        return joueurActif.getMain().getCarte(joueurActif.getMain().getTaille() - 1);
     }
 
     private void appliquerStratege(Joueur joueurActif) {
-        for (Borne source : plateau.getBornes()) {
-            if (!source.estRevendiquee()) {
-                List<Carte> campSource = getCartesCamp(source, indexJoueurCourant);
-                if (!campSource.isEmpty()) {
-                    Carte carteADeplacer = source.retirerCarte(indexJoueurCourant, campSource.size() - 1);
-                    source.actualiserPremierComplet(joueur1, joueur2);
-                    for (Borne cible : plateau.getBornes()) {
-                        if (cible != source && !cible.estRevendiquee() && !cible.estCompletPour(indexJoueurCourant)) {
-                            cible.ajouterCarte(indexJoueurCourant, carteADeplacer);
-                            if (cible.estCompletPour(indexJoueurCourant)) {
-                                cible.enregistrerPremierComplet(joueurActif);
-                            }
-                            return;
-                        }
-                    }
-                    // Si aucune borne cible n'est libre la carte est défaussée
-                    mettreAJourEtatJoker(joueurActif, indexJoueurCourant);
-                    return;
-                }
-            }
+        List<Borne> sources = getBornesAvecCartes(indexJoueurCourant);
+        if (sources.isEmpty()) {
+            return;
         }
+
+        if (joueurActif instanceof Physique p) {
+            Borne source = p.getVue().demanderChoixBorneParmi(
+                    sources, "Choisissez la borne d'ou retirer une de vos cartes :");
+            Carte carte = p.getVue().demanderChoixCarteSurBorne(
+                    source, getCartesCamp(source, indexJoueurCourant), "Choisissez la carte a deplacer ou defausser");
+            source.retirerCarte(indexJoueurCourant, carte);
+            source.actualiserPremierComplet(joueur1, joueur2);
+
+            List<Borne> cibles = getBornesCiblesPourDeplacement(source, indexJoueurCourant);
+            if (!cibles.isEmpty() && p.getVue().demanderConfirmation(
+                    "Voulez-vous deplacer cette carte sur une autre borne (non = defausser)")) {
+                Borne cible = p.getVue().demanderChoixBorneParmi(cibles, "Choisissez la borne de destination :");
+                cible.ajouterCarte(indexJoueurCourant, carte);
+                if (cible.estCompletPour(indexJoueurCourant)) {
+                    cible.enregistrerPremierComplet(joueurActif);
+                }
+            } else {
+                plateau.ajouterDefausse(carte);
+                mettreAJourEtatJoker(joueurActif, indexJoueurCourant);
+            }
+            return;
+        }
+
+        Borne source = sources.get(0);
+        List<Carte> campSource = getCartesCamp(source, indexJoueurCourant);
+        Carte carteADeplacer = source.retirerCarte(indexJoueurCourant, campSource.size() - 1);
+        source.actualiserPremierComplet(joueur1, joueur2);
+        List<Borne> cibles = getBornesCiblesPourDeplacement(source, indexJoueurCourant);
+        if (!cibles.isEmpty()) {
+            Borne cible = cibles.get(0);
+            cible.ajouterCarte(indexJoueurCourant, carteADeplacer);
+            if (cible.estCompletPour(indexJoueurCourant)) {
+                cible.enregistrerPremierComplet(joueurActif);
+            }
+            return;
+        }
+        plateau.ajouterDefausse(carteADeplacer);
+        mettreAJourEtatJoker(joueurActif, indexJoueurCourant);
     }
 
-    private void appliquerBanshee(Joueur adversaire) {
+    private void appliquerBanshee(Joueur joueurActif, Joueur adversaire) {
         int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
-        for (Borne borne : plateau.getBornes()) {
-            if (!borne.estRevendiquee()) {
-                List<Carte> campAdverse = getCartesCamp(borne, indexAdversaire);
-                if (!campAdverse.isEmpty()) {
-                    borne.retirerCarte(indexAdversaire, campAdverse.size() - 1);
-                    borne.actualiserPremierComplet(joueur1, joueur2);
-                    mettreAJourEtatJoker(adversaire, indexAdversaire);
-                    return;
-                }
-            }
+        List<Borne> cibles = getBornesAvecCartes(indexAdversaire);
+        if (cibles.isEmpty()) {
+            return;
         }
+
+        Borne cible;
+        Carte carteRetiree;
+        if (joueurActif instanceof Physique p) {
+            cible = p.getVue().demanderChoixBorneParmi(cibles, "Choisissez la borne adverse a cibler :");
+            carteRetiree = p.getVue().demanderChoixCarteSurBorne(
+                    cible, getCartesCamp(cible, indexAdversaire), "Choisissez la carte adverse a defausser");
+            cible.retirerCarte(indexAdversaire, carteRetiree);
+        } else {
+            cible = cibles.get(0);
+            List<Carte> campAdverse = getCartesCamp(cible, indexAdversaire);
+            carteRetiree = cible.retirerCarte(indexAdversaire, campAdverse.size() - 1);
+        }
+        cible.actualiserPremierComplet(joueur1, joueur2);
+        plateau.ajouterDefausse(carteRetiree);
+        mettreAJourEtatJoker(adversaire, indexAdversaire);
     }
 
     private void appliquerTraitre(Joueur joueurActif, Joueur adversaire) {
         int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
-        for (Borne source : plateau.getBornes()) {
-            if (!source.estRevendiquee()) {
-                List<Carte> campAdverse = getCartesCamp(source, indexAdversaire);
-                for (int i = campAdverse.size() - 1; i >= 0; i--) {
-                    Carte carte = campAdverse.get(i);
-                    if (!carte.estTactique()) {
-                        for (Borne cible : plateau.getBornes()) {
-                            if (!cible.estRevendiquee() && !cible.estCompletPour(indexJoueurCourant)) {
-                                source.retirerCarte(indexAdversaire, i);
-                                source.actualiserPremierComplet(joueur1, joueur2);
-                                cible.ajouterCarte(indexJoueurCourant, carte);
-                                if (cible.estCompletPour(indexJoueurCourant)) {
-                                    cible.enregistrerPremierComplet(joueurActif);
-                                }
-                                return;
-                            }
-                        }
-                    }
-                }
+        List<Borne> sources = getBornesAvecCartesClan(indexAdversaire);
+        List<Borne> cibles = getBornesCiblesPourDeplacement(null, indexJoueurCourant);
+        if (sources.isEmpty() || cibles.isEmpty()) {
+            return;
+        }
+
+        if (joueurActif instanceof Physique p) {
+            Borne source = p.getVue().demanderChoixBorneParmi(
+                    sources, "Choisissez la borne contenant la carte Clan adverse a prendre :");
+            List<Carte> clanAdverses = getCartesClanSurBorne(source, indexAdversaire);
+            Carte volee = p.getVue().demanderChoixCarteSurBorne(
+                    source, clanAdverses, "Choisissez la carte Clan adverse a placer de votre cote");
+            Borne cible = p.getVue().demanderChoixBorneParmi(cibles, "Choisissez votre borne de destination :");
+            source.retirerCarte(indexAdversaire, volee);
+            source.actualiserPremierComplet(joueur1, joueur2);
+            cible.ajouterCarte(indexJoueurCourant, volee);
+            if (cible.estCompletPour(indexJoueurCourant)) {
+                cible.enregistrerPremierComplet(joueurActif);
+            }
+            return;
+        }
+
+        Borne source = sources.get(0);
+        List<Carte> clanAdverses = getCartesClanSurBorne(source, indexAdversaire);
+        Carte volee = clanAdverses.get(clanAdverses.size() - 1);
+        Borne cible = cibles.get(0);
+        source.retirerCarte(indexAdversaire, volee);
+        source.actualiserPremierComplet(joueur1, joueur2);
+        cible.ajouterCarte(indexJoueurCourant, volee);
+        if (cible.estCompletPour(indexJoueurCourant)) {
+            cible.enregistrerPremierComplet(joueurActif);
+        }
+    }
+
+    private List<Borne> getBornesAvecCartes(int indexJoueur) {
+        List<Borne> resultat = new ArrayList<>();
+        for (Borne borne : plateau.getBornes()) {
+            if (!borne.estRevendiquee() && !getCartesCamp(borne, indexJoueur).isEmpty()) {
+                resultat.add(borne);
             }
         }
+        return resultat;
+    }
+
+    private List<Borne> getBornesAvecCartesClan(int indexJoueur) {
+        List<Borne> resultat = new ArrayList<>();
+        for (Borne borne : plateau.getBornes()) {
+            if (!borne.estRevendiquee() && !getCartesClanSurBorne(borne, indexJoueur).isEmpty()) {
+                resultat.add(borne);
+            }
+        }
+        return resultat;
+    }
+
+    private List<Carte> getCartesClanSurBorne(Borne borne, int indexJoueur) {
+        List<Carte> clan = new ArrayList<>();
+        for (Carte c : getCartesCamp(borne, indexJoueur)) {
+            if (!c.estTactique()) {
+                clan.add(c);
+            }
+        }
+        return clan;
+    }
+
+    private List<Borne> getBornesCiblesPourDeplacement(Borne exclue, int indexJoueur) {
+        List<Borne> resultat = new ArrayList<>();
+        for (Borne borne : plateau.getBornes()) {
+            if (borne != exclue && !borne.estRevendiquee() && !borne.estCompletPour(indexJoueur)) {
+                resultat.add(borne);
+            }
+        }
+        return resultat;
+    }
+
+    private Carte piocherSelonChoix(Joueur joueurActif) {
+        boolean clanDispo = !piocheClan.estVide();
+        boolean tactiqueDispo = !piocheTactique.estVide();
+        if (!clanDispo && !tactiqueDispo) {
+            return null;
+        }
+        if (clanDispo && !tactiqueDispo) {
+            return piocheClan.piocher();
+        }
+        if (!clanDispo) {
+            return piocheTactique.piocher();
+        }
+        if (joueurActif instanceof Physique p) {
+            int choix = p.getVue().demanderChoixPioche(true, true);
+            return (choix == 2) ? piocheTactique.piocher() : piocheClan.piocher();
+        }
+        int nbTactiquesEnMain = 0;
+        for (Carte c : joueurActif.getMain().getCartes()) {
+            if (c.estTactique()) {
+                nbTactiquesEnMain++;
+            }
+        }
+        if (nbTactiquesEnMain < 2 && Math.random() < 0.35) {
+            return piocheTactique.piocher();
+        }
+        return piocheClan.piocher();
     }
 
     private List<Carte> getCartesCamp(Borne borne, int indexJoueur) {
@@ -415,7 +611,7 @@ public class Manche implements Serializable {
     }
 
     private void piocherCarteFinDeTour(Joueur joueurActif) {
-        Carte piochee = !piocheClan.estVide() ? piocheClan.piocher() : piocheTactique.piocher();
+        Carte piochee = piocherSelonChoix(joueurActif);
         if (piochee != null) {
             joueurActif.ajouterCarte(piochee);
         }

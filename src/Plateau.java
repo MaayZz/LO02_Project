@@ -11,6 +11,7 @@ public class Plateau implements Serializable {
     public static final int NOMBRE_BORNES = 9;
 
     private final List<Borne> bornes;
+    private final List<Carte> defausse;
 
     /**
      * Crée un plateau initialisé avec 9 bornes vides
@@ -20,6 +21,7 @@ public class Plateau implements Serializable {
         for (int i = 1; i <= NOMBRE_BORNES; i++) {
             this.bornes.add(new Borne(i));
         }
+        this.defausse = new ArrayList<>();
     }
 
     /**
@@ -100,8 +102,27 @@ public class Plateau implements Serializable {
     }
 
     /**
-     * Retourne toutes les cartes visibles sur les 9 bornes (sert à la preuve irréfutable)
-     * @return liste des cartes posées sur le plateau
+     * Ajoute une carte à la pile de défausse visible
+     * @param carte carte défaussée
+     */
+    public void ajouterDefausse(Carte carte) {
+        if (carte == null) {
+            throw new IllegalArgumentException("Impossible de defausser une carte null.");
+        }
+        defausse.add(carte);
+    }
+
+    /**
+     * Retourne les cartes actuellement présentes dans la défausse
+     * @return liste non modifiable des cartes défaussées
+     */
+    public List<Carte> getDefausse() {
+        return Collections.unmodifiableList(defausse);
+    }
+
+    /**
+     * Retourne toutes les cartes visibles sur les 9 bornes et dans la défausse
+     * @return liste des cartes visibles
      */
     public List<Carte> getToutesLesCartesVisibles() {
         List<Carte> visibles = new ArrayList<>();
@@ -109,6 +130,7 @@ public class Plateau implements Serializable {
             visibles.addAll(borne.getCartesJoueur1());
             visibles.addAll(borne.getCartesJoueur2());
         }
+        visibles.addAll(defausse);
         return visibles;
     }
 

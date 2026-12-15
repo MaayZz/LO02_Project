@@ -209,6 +209,9 @@ public class Manche implements Serializable {
         if (t.estTroupeElite() && !aUneBorneDisponible(indexJoueurCourant)) {
             return "Aucune borne disponible pour jouer cette carte Tactique.";
         }
+        if (t.getCapacite() == CapaciteTactique.BROUILLARD && getBornesAvecColinMaillard().isEmpty()) {
+            return "Aucune borne libre n'est sous l'effet de Colin-Maillard.";
+        }
         if (t.estModeCombat() && !aUneBorneNonRevendiquee()) {
             return "Aucune borne libre pour jouer ce mode de combat.";
         }
@@ -222,6 +225,9 @@ public class Manche implements Serializable {
         if (t.getCapacite() == CapaciteTactique.TRAITRE
                 && (getBornesAvecCartesClan(indexAdversaire).isEmpty() || !aUneBorneDisponible(indexJoueurCourant))) {
             return "Impossible de jouer Traitre sans carte Clan adverse sur borne libre ou place disponible.";
+        }
+        if (t.getCapacite() == CapaciteTactique.ECHANGEUR && getBornesPourEchangeur().isEmpty()) {
+            return "Aucune borne libre ne possede une carte Clan dans chaque camp pour jouer Echangeur.";
         }
         return null;
     }
@@ -340,6 +346,20 @@ public class Manche implements Serializable {
                 appliquerTraitre(joueurActif, adversaire);
                 plateau.ajouterDefausse(carteTactique);
                 getEvenementsModifiables().add(joueurActif.getNom() + " joue Traitre.");
+                break;
+
+            case BROUILLARD: {
+                Borne borneCible = choisirBorneBrouillard(joueurActif);
+                borneCible.desactiverColinMaillard();
+                getEvenementsModifiables().add(
+                        joueurActif.getNom() + " pose Brouillard sur la borne " + borneCible.getNumero() + ".");
+                break;
+            }
+
+            case ECHANGEUR:
+                appliquerEchangeur(joueurActif);
+                plateau.ajouterDefausse(carteTactique);
+                getEvenementsModifiables().add(joueurActif.getNom() + " joue Echangeur.");
                 break;
 
             default:
@@ -503,6 +523,89 @@ public class Manche implements Serializable {
         if (cible.estCompletPour(indexJoueurCourant)) {
             cible.enregistrerPremierComplet(joueurActif);
         }
+    }
+
+    private Borne choisirBorneBrouillard(Joueur joueurActif) {
+        List<Borne> bornesCM = getBornesAvecColinMaillard();
+        if (bornesCM.isEmpty()) {
+            throw new IllegalStateException("Aucune borne sous Colin-Maillard.");
+        }
+        if (joueurActif instanceof Physique p) {
+            return p.getVue().demanderChoixBorneParmi(bornesCM, "Choisissez la borne ou annuler Colin-Maillard :");
+        }
+        return bornesCM.get(0);
+    }
+
+    private void appliquerEchangeur(Joueur joueurActif) {
+        int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
+        List<Borne> bornesEligibles = getBornesPourEchangeur();
+        if (bornesEligibles.isEmpty()) {
+            return;
+        }
+
+        Borne cible;
+        Carte maCarte;
+        Carte carteAdverse;
+        if (joueurActif instanceof Physique p) {
+            cible = p.getVue().demanderChoixBorneParmi(
+                    bornesEligibles, "Choisissez la borne ou echanger une carte Clan :");
+            maCarte = p.getVue().demanderChoixCarteSurBorne(
+                    cible, getCartesClanSurBorne(cible, indexJoueurCourant), "Choisissez votre carte Clan a ceder");
+            carteAdverse = p.getVue().demanderChoixCarteSurBorne(
+                    cible, getCartesClanSurBorne(cible, indexAdversaire), "Choisissez la carte Clan adverse a prendre");
+        } else {
+            cible = bornesEligibles.get(0);
+            maCarte = trouverCarteClanMin(getCartesClanSurBorne(cible, indexJoueurCourant));
+            carteAdverse = trouverCarteClanMax(getCartesClanSurBorne(cible, indexAdversaire));
+        }
+
+        cible.retirerCarte(indexJoueurCourant, maCarte);
+        cible.retirerCarte(indexAdversaire, carteAdverse);
+        cible.ajouterCarte(indexJoueurCourant, carteAdverse);
+        cible.ajouterCarte(indexAdversaire, maCarte);
+    }
+
+    private Carte trouverCarteClanMin(List<Carte> cartes) {
+        Carte min = cartes.get(0);
+        for (Carte c : cartes) {
+            if (c.getValeur() < min.getValeur()) {
+                min = c;
+            }
+        }
+        return min;
+    }
+
+    private Carte trouverCarteClanMax(List<Carte> cartes) {
+        Carte max = cartes.get(0);
+        for (Carte c : cartes) {
+            if (c.getValeur() > max.getValeur()) {
+                max = c;
+            }
+        }
+        return max;
+    }
+
+    private List<Borne> getBornesAvecColinMaillard() {
+        List<Borne> resultat = new ArrayList<>();
+        for (Borne borne : plateau.getBornes()) {
+            if (!borne.estRevendiquee() && borne.estColinMaillard()) {
+                resultat.add(borne);
+            }
+        }
+        return resultat;
+    }
+
+    private List<Borne> getBornesPourEchangeur() {
+        int indexAdversaire = (indexJoueurCourant == 1) ? 2 : 1;
+        List<Borne> resultat = new ArrayList<>();
+        for (Borne borne : plateau.getBornes()) {
+            if (!borne.estRevendiquee()
+                    && !getCartesClanSurBorne(borne, indexJoueurCourant).isEmpty()
+                    && !getCartesClanSurBorne(borne, indexAdversaire).isEmpty()) {
+                resultat.add(borne);
+            }
+        }
+        return resultat;
     }
 
     private List<Borne> getBornesAvecCartes(int indexJoueur) {

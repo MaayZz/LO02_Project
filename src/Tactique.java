@@ -58,6 +58,14 @@ public class Tactique extends Carte {
     }
 
     /**
+     * Indique si la carte appartient à l'extension du projet
+     * @return true si carte d'extension
+     */
+    public boolean estExtension() {
+        return capacite.estExtension();
+    }
+
+    /**
      * Fixe la couleur et la valeur d'une troupe d'élite lors de l'évaluation
      * @param couleur couleur choisie
      * @param valeur valeur choisie selon les règles de la carte
@@ -77,6 +85,9 @@ public class Tactique extends Carte {
         }
         if (capacite == CapaciteTactique.PORTE_BOUCLIER && (valeur < 1 || valeur > 3)) {
             throw new IllegalArgumentException("Un Porte-Bouclier doit avoir une valeur entre 1 et 3.");
+        }
+        if (capacite == CapaciteTactique.CHAMPION && (valeur < 8 || valeur > 9)) {
+            throw new IllegalArgumentException("Un Champion doit avoir une valeur de 8 ou 9.");
         }
         this.couleur = couleur;
         this.valeur = valeur;

@@ -45,6 +45,7 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
         if (carte instanceof Tactique t) {
             switch (t.getCapacite()) {
                 case JOKER:
+                case CHAMPION:
                     return 9;
                 case ESPION:
                     return 7;

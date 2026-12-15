@@ -138,6 +138,16 @@ public class Borne implements Serializable {
     }
 
     /**
+     * Désactive la règle Colin-Maillard sur cette borne (utilisé par Brouillard)
+     */
+    public void desactiverColinMaillard() {
+        if (estRevendiquee()) {
+            throw new IllegalStateException("Impossible de desactiver Colin-Maillard sur une borne deja revendiquee.");
+        }
+        this.colinMaillard = false;
+    }
+
+    /**
      * Indique si la borne utilise l'évaluation Colin-Maillard
      * @return true si Colin-Maillard est actif sur cette borne
      */

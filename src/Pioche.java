@@ -34,30 +34,29 @@ public class Pioche implements Serializable {
      * @return pioche Clan prête pour une manche
      */
     public static Pioche creerPiocheClan() {
-        List<Carte> liste = new ArrayList<>(54);
-        for (Couleur couleur : Couleur.values()) {
-            for (int valeur = 1; valeur <= 9; valeur++) {
-                liste.add(new Clan(couleur, valeur));
-            }
-        }
-        Pioche pioche = new Pioche(liste);
+        Pioche pioche = new Pioche(FabriqueCarte.creerCartesClan());
         pioche.melanger();
         return pioche;
     }
 
     /**
-     * Construit et mélange la pioche des 10 cartes Tactiques
+     * Construit et mélange la pioche des 10 cartes Tactiques officielles
      * @return pioche Tactique prête pour une manche
      */
     public static Pioche creerPiocheTactique() {
-        List<Carte> liste = new ArrayList<>(10);
-        liste.add(new Tactique(CapaciteTactique.JOKER));
-        for (CapaciteTactique capacite : CapaciteTactique.values()) {
-            liste.add(new Tactique(capacite));
-        }
-        Pioche pioche = new Pioche(liste);
+        Pioche pioche = new Pioche(FabriqueCarte.creerCartesTactiques());
         pioche.melanger();
         return pioche;
+    }
+
+    /**
+     * Construit et mélange la pioche spéciale selon la variante tactique et l'extension
+     * @param varianteTactique true pour inclure les 10 cartes Tactiques officielles
+     * @param extension true pour inclure les cartes d'extension
+     * @return pioche spéciale prête pour une manche
+     */
+    public static Pioche creerPiocheSpeciale(boolean varianteTactique, boolean extension) {
+        return FabriqueCarte.creerPiocheSpeciale(varianteTactique, extension);
     }
 
     /**

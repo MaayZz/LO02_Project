@@ -157,6 +157,13 @@ public class EvaluateurClassique implements VisiteurBorne, Serializable {
                         }
                     }
                     return liste;
+                case CHAMPION:
+                    for (Couleur c : Couleur.values()) {
+                        for (int v = 8; v <= 9; v++) {
+                            liste.add(new CarteConcrete(v, c));
+                        }
+                    }
+                    return liste;
                 default:
                     int v = Math.max(0, carte.getValeur());
                     liste.add(new CarteConcrete(v, carte.getCouleur()));

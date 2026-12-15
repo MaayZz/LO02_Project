@@ -96,6 +96,13 @@ public abstract class Joueur implements Serializable {
     }
 
     /**
+     * Remet à zéro le compteur de cartes Tactiques jouées pour une nouvelle manche
+     */
+    public void reinitialiserNbTactiquesJouees() {
+        this.nbTactiquesJouees = 0;
+    }
+
+    /**
      * Vérifie la règle officielle limitant l'avance à une carte Tactique sur l'adversaire
      * @param adversaire joueur adverse
      * @return true si le joueur peut jouer une carte Tactique

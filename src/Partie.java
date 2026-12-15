@@ -14,6 +14,8 @@ public class Partie implements Serializable {
     private static final String FICHIER_SAUVEGARDE_DEFAUT = "sauvegarde_schotten.ser";
 
     private int nbreMancheGagnante;
+    private int manchesGagneesJ1;
+    private int manchesGagneesJ2;
     private int scoreJoueur1;
     private int scoreJoueur2;
     private Joueur joueur1;
@@ -41,6 +43,8 @@ public class Partie implements Serializable {
             throw new IllegalArgumentException("Le nombre de manches gagnantes doit être strictement positif.");
         }
         this.nbreMancheGagnante = nbreMancheGagnante;
+        this.manchesGagneesJ1 = 0;
+        this.manchesGagneesJ2 = 0;
         this.scoreJoueur1 = 0;
         this.scoreJoueur2 = 0;
         this.manches = new ArrayList<>();
@@ -65,10 +69,12 @@ public class Partie implements Serializable {
         v.afficherMessage("Nombre de manches gagnantes :");
         this.nbreMancheGagnante = v.demanderValeur(1, 5);
 
-        boolean activerExtension = v.demanderConfirmation("Activer l'extension (cartes Tactiques)");
-        boolean activerVariante = v.demanderConfirmation("Activer la variante (Colin-Maillard dès le début)");
-        this.parametre.setModeExtension(activerExtension);
+        boolean activerVariante = v.demanderConfirmation(
+                "Activer la variante Tactique (10 cartes Tactiques officielles et main de 7 cartes)");
+        boolean activerExtension = v.demanderConfirmation(
+                "Activer les cartes d'extension (Champion, Brouillard, Echangeur)");
         this.parametre.setActiverVariante(activerVariante);
+        this.parametre.setModeExtension(activerExtension);
 
         this.joueur1 = creerJoueur(1, v);
         this.joueur2 = creerJoueur(2, v);
@@ -80,6 +86,10 @@ public class Partie implements Serializable {
 
         if (!estVirtuel) {
             String nom = v.demanderTexte("Nom du joueur " + index + " (Entree pour 'Joueur " + index + "')", "Joueur " + index);
+            while (index == 2 && joueur1 != null && nom.equalsIgnoreCase(joueur1.getNom())) {
+                v.afficherErreur("Ce nom est deja utilise par le joueur 1.");
+                nom = v.demanderTexte("Nom du joueur " + index + " (Entree pour 'Joueur " + index + "')", "Joueur " + index);
+            }
             return new Physique(nom, v);
         }
 
@@ -98,8 +108,9 @@ public class Partie implements Serializable {
         }
 
         int numeroManche = manches.size() + 1;
+        boolean cartesSpecialesActives = parametre.estVarianteActive() || parametre.estExtensionActive();
 
-        while (scoreJoueur1 < nbreMancheGagnante && scoreJoueur2 < nbreMancheGagnante) {
+        while (manchesGagneesJ1 < nbreMancheGagnante && manchesGagneesJ2 < nbreMancheGagnante) {
             boolean repriseManche = (this.mancheCourante != null && !this.mancheCourante.estTerminee());
 
             if (repriseManche) {
@@ -115,19 +126,17 @@ public class Partie implements Serializable {
 
                 Plateau plateauManche = new Plateau();
                 Pioche piocheClan = Pioche.creerPiocheClan();
-                Pioche piocheTactique = parametre.estExtensionActive()
-                        ? Pioche.creerPiocheTactique()
+                Pioche piocheTactique = cartesSpecialesActives
+                        ? Pioche.creerPiocheSpeciale(parametre.estVarianteActive(), parametre.estExtensionActive())
                         : new Pioche();
-                VisiteurBorne evaluateurInitial = parametre.estVarianteActive()
-                        ? new EvaluateurColinMaillard()
-                        : new EvaluateurClassique();
+                VisiteurBorne evaluateurInitial = new EvaluateurClassique();
 
                 int premierJoueur = ((numeroManche - 1) % 2 == 0) ? 1 : 2;
                 this.mancheCourante = new Manche(
                         joueur1, joueur2, plateauManche, piocheClan, piocheTactique, evaluateurInitial, premierJoueur);
                 this.manches.add(this.mancheCourante);
 
-                int nbCartesInitiales = parametre.estExtensionActive() ? 7 : 6;
+                int nbCartesInitiales = cartesSpecialesActives ? 7 : 6;
                 this.mancheCourante.initialiserMains(nbCartesInitiales);
             }
 
@@ -137,7 +146,7 @@ public class Partie implements Serializable {
             int pauseEvenement = deuxIA ? 1000 : 500;
 
             while (!this.mancheCourante.estTerminee()) {
-                int tailleTactique = parametre.estExtensionActive()
+                int tailleTactique = cartesSpecialesActives
                         ? this.mancheCourante.getPiocheTactique().getTaille()
                         : -1;
                 v.afficherPlateau(
@@ -184,23 +193,35 @@ public class Partie implements Serializable {
             }
 
             Joueur gagnantManche = this.mancheCourante.getVainqueur();
+            Plateau plateauManche = this.mancheCourante.getPlateau();
             if (joueur1.equals(gagnantManche)) {
-                scoreJoueur1++;
-                joueur1.setScore(scoreJoueur1);
+                manchesGagneesJ1++;
+                scoreJoueur1 += 5;
+                scoreJoueur2 += plateauManche.compterBornes(joueur2);
             } else if (joueur2.equals(gagnantManche)) {
-                scoreJoueur2++;
-                joueur2.setScore(scoreJoueur2);
+                manchesGagneesJ2++;
+                scoreJoueur2 += 5;
+                scoreJoueur1 += plateauManche.compterBornes(joueur1);
             }
+            joueur1.setScore(scoreJoueur1);
+            joueur2.setScore(scoreJoueur2);
 
             v.afficherEtape("Gagnant de la manche " + numeroManche + " : "
                     + (gagnantManche != null ? gagnantManche.getNom() : "Aucun"), 500);
-            v.afficherEtape("Scores -> " + joueur1.getNom() + " : " + scoreJoueur1
+            v.afficherEtape("Manches -> " + joueur1.getNom() + " : " + manchesGagneesJ1
+                    + " | " + joueur2.getNom() + " : " + manchesGagneesJ2, 400);
+            v.afficherEtape("Points de victoire -> " + joueur1.getNom() + " : " + scoreJoueur1
                     + " | " + joueur2.getNom() + " : " + scoreJoueur2, 700);
 
             numeroManche++;
         }
 
-        Joueur vainqueurFinal = (scoreJoueur1 >= nbreMancheGagnante) ? joueur1 : joueur2;
+        Joueur vainqueurFinal;
+        if (scoreJoueur1 != scoreJoueur2) {
+            vainqueurFinal = (scoreJoueur1 > scoreJoueur2) ? joueur1 : joueur2;
+        } else {
+            vainqueurFinal = (manchesGagneesJ1 >= nbreMancheGagnante) ? joueur1 : joueur2;
+        }
         v.afficherVainqueur(vainqueurFinal);
     }
 
@@ -209,6 +230,7 @@ public class Partie implements Serializable {
             joueur.getMain().retirerCarte(0);
         }
         joueur.setAPoseJoker(false);
+        joueur.reinitialiserNbTactiquesJouees();
     }
 
     /**
@@ -288,6 +310,22 @@ public class Partie implements Serializable {
      */
     public int getScoreJoueur2() {
         return scoreJoueur2;
+    }
+
+    /**
+     * Retourne le nombre de manches gagnées par le joueur 1
+     * @return manches gagnées par le joueur 1
+     */
+    public int getManchesGagneesJ1() {
+        return manchesGagneesJ1;
+    }
+
+    /**
+     * Retourne le nombre de manches gagnées par le joueur 2
+     * @return manches gagnées par le joueur 2
+     */
+    public int getManchesGagneesJ2() {
+        return manchesGagneesJ2;
     }
 
     /**

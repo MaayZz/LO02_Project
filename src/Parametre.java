@@ -28,7 +28,7 @@ public class Parametre implements Serializable {
     }
 
     /**
-     * Indique si la variante Colin-Maillard est active
+     * Indique si la variante Tactique est active
      * @return true si activée
      */
     public boolean estVarianteActive() {
@@ -36,7 +36,7 @@ public class Parametre implements Serializable {
     }
 
     /**
-     * Active ou désactive la variante Colin-Maillard
+     * Active ou désactive la variante Tactique
      * @param activerVariante nouvel état
      */
     public void setActiverVariante(boolean activerVariante) {

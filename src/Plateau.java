@@ -80,13 +80,25 @@ public class Plateau implements Serializable {
      * @return true si le total est d'au moins 5 bornes
      */
     public boolean aCinqBornesDispersees(Joueur joueur) {
+        return compterBornes(joueur) >= 5;
+    }
+
+    /**
+     * Compte le nombre de bornes contrôlées par un joueur
+     * @param joueur joueur concerné
+     * @return nombre de bornes revendiquées par ce joueur
+     */
+    public int compterBornes(Joueur joueur) {
+        if (joueur == null) {
+            return 0;
+        }
         int total = 0;
         for (Borne borne : bornes) {
             if (joueur.equals(borne.getProprietaire())) {
                 total++;
             }
         }
-        return total >= 5;
+        return total;
     }
 
     /**

@@ -6,6 +6,16 @@ bin/
 .classpath
 *.ser
 
+# NetBeans
+nbproject/
+build/
+dist/
+build.xml
+manifest.mf
+
+# macOS
+.DS_Store
+
 # Bouchons locaux temporaires (ne pas pousser sur GitHub)
 src/Couleur.java
 src/Carte.java

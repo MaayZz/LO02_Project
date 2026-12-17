@@ -255,8 +255,16 @@ public class EvaluateurClassique implements VisiteurBorne, Serializable {
     // Vérifie avec arrêt anticipé si l'adversaire peut encore battre la combinaison cible
     private boolean adversairePeutBattre(Borne borne, int indexJoueurIncomplet, List<Carte> cartesVisibles,
                                          Combinaison cible, boolean completEstPremier) {
+        int capacite = borne.getCapaciteMax();
+        int sommeMaxSuite = capacite * 9 - (capacite * (capacite - 1)) / 2;
+        if (cible.getType() == Combinaison.TypeCombinaison.SUITE_COULEUR
+                && cible.getSomme() == sommeMaxSuite
+                && completEstPremier) {
+            return false;
+        }
+
         List<Carte> dejaPosees = new ArrayList<>(getCartesCamp(borne, indexJoueurIncomplet));
-        int placesRestantes = borne.getCapaciteMax() - dejaPosees.size();
+        int placesRestantes = capacite - dejaPosees.size();
         if (placesRestantes <= 0) {
             Combinaison actuelle = evaluerListeCartes(dejaPosees);
             return estMeilleureOuEgaliteGagnante(actuelle, cible, completEstPremier);
@@ -268,17 +276,32 @@ public class EvaluateurClassique implements VisiteurBorne, Serializable {
         }
 
         Parametre param = Parametre.getParametre();
-        if (param.estVarianteActive() || param.estExtensionActive()) {
-            if (!contientJoker(dejaPosees) && compterJokersVisibles(cartesVisibles) < 2) {
-                poolDisponible.add(0, new Tactique(CapaciteTactique.JOKER));
+        int indexInsertionTactique = 0;
+        if (param.estVarianteActive()) {
+            if (!contientJoker(dejaPosees) && compterTactiqueVisible(cartesVisibles, CapaciteTactique.JOKER) < 2) {
+                poolDisponible.add(indexInsertionTactique++, new Tactique(CapaciteTactique.JOKER));
+            }
+            if (compterTactiqueVisible(cartesVisibles, CapaciteTactique.ESPION) == 0) {
+                poolDisponible.add(new Tactique(CapaciteTactique.ESPION));
+            }
+            if (compterTactiqueVisible(cartesVisibles, CapaciteTactique.PORTE_BOUCLIER) == 0) {
+                poolDisponible.add(new Tactique(CapaciteTactique.PORTE_BOUCLIER));
+            }
+        }
+        if (param.estExtensionActive()) {
+            if (compterTactiqueVisible(cartesVisibles, CapaciteTactique.CHAMPION) == 0) {
+                poolDisponible.add(indexInsertionTactique, new Tactique(CapaciteTactique.CHAMPION));
             }
         }
 
-        return chercherComplementGagnant(dejaPosees, poolDisponible, 0, placesRestantes, cible, completEstPremier);
+        return chercherComplementGagnant(dejaPosees, poolDisponible, 0, placesRestantes, capacite, cible, completEstPremier);
     }
 
     private boolean chercherComplementGagnant(List<Carte> base, List<Carte> pool, int indexDepart,
-                                            int restantAChoisir, Combinaison cible, boolean completEstPremier) {
+                                            int restantAChoisir, int capacite, Combinaison cible, boolean completEstPremier) {
+        if (!peutEncoreAtteindreType(base, capacite, cible)) {
+            return false;
+        }
         if (restantAChoisir == 0) {
             Combinaison candidate = evaluerListeCartes(base);
             return estMeilleureOuEgaliteGagnante(candidate, cible, completEstPremier);
@@ -290,13 +313,73 @@ public class EvaluateurClassique implements VisiteurBorne, Serializable {
                 continue;
             }
             base.add(candidate);
-            boolean gagne = chercherComplementGagnant(base, pool, i + 1, restantAChoisir - 1, cible, completEstPremier);
+            boolean gagne = chercherComplementGagnant(base, pool, i + 1, restantAChoisir - 1, capacite, cible, completEstPremier);
             base.remove(base.size() - 1);
             if (gagne) {
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean peutEncoreAtteindreType(List<Carte> base, int capacite, Combinaison cible) {
+        boolean memeCouleurPossible = true;
+        boolean memeValeurPossible = true;
+        boolean sansDoublon = true;
+        Couleur refCouleur = null;
+        int refValeur = -1;
+        int minVal = Integer.MAX_VALUE;
+        int maxVal = Integer.MIN_VALUE;
+
+        for (int i = 0; i < base.size(); i++) {
+            Carte c = base.get(i);
+            if (c == null || c.estTactique()) {
+                continue;
+            }
+            Couleur coul = c.getCouleur();
+            int val = c.getValeur();
+            if (refCouleur == null) {
+                refCouleur = coul;
+            } else if (coul != refCouleur) {
+                memeCouleurPossible = false;
+            }
+            if (refValeur == -1) {
+                refValeur = val;
+            } else if (val != refValeur) {
+                memeValeurPossible = false;
+            }
+            if (val > 0) {
+                if (val < minVal) minVal = val;
+                if (val > maxVal) maxVal = val;
+                for (int j = i + 1; j < base.size(); j++) {
+                    Carte c2 = base.get(j);
+                    if (c2 != null && !c2.estTactique() && c2.getValeur() == val) {
+                        sansDoublon = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        boolean suiteCouleurPossible = memeCouleurPossible && sansDoublon
+                && (minVal == Integer.MAX_VALUE || (maxVal - minVal) < capacite);
+        boolean brelanPossible = memeValeurPossible;
+        boolean couleurPossible = memeCouleurPossible;
+        boolean suitePossible = sansDoublon
+                && (minVal == Integer.MAX_VALUE || (maxVal - minVal) < capacite);
+
+        switch (cible.getType()) {
+            case SUITE_COULEUR:
+                return suiteCouleurPossible;
+            case BRELAN:
+                return suiteCouleurPossible || brelanPossible;
+            case COULEUR:
+                return suiteCouleurPossible || brelanPossible || couleurPossible;
+            case SUITE:
+                return suiteCouleurPossible || brelanPossible || couleurPossible || suitePossible;
+            default:
+                return true;
+        }
     }
 
     private boolean estMeilleureOuEgaliteGagnante(Combinaison candidate, Combinaison cible, boolean completEstPremier) {
@@ -313,11 +396,11 @@ public class EvaluateurClassique implements VisiteurBorne, Serializable {
         return false;
     }
 
-    private int compterJokersVisibles(List<Carte> cartesVisibles) {
+    private int compterTactiqueVisible(List<Carte> cartesVisibles, CapaciteTactique capacite) {
         int nb = 0;
         if (cartesVisibles != null) {
             for (Carte c : cartesVisibles) {
-                if (c instanceof Tactique t && t.getCapacite() == CapaciteTactique.JOKER) {
+                if (c instanceof Tactique t && t.getCapacite() == capacite) {
                     nb++;
                 }
             }

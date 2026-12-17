@@ -147,11 +147,13 @@ public class Simple implements Strategie {
         }
         boolean memeCouleur = true;
         boolean memeValeur = true;
+        boolean valeursDistinctes = true;
         int min = Integer.MAX_VALUE;
         int max = Integer.MIN_VALUE;
 
         Carte premiere = cartes.get(0);
-        for (Carte c : cartes) {
+        for (int i = 0; i < cartes.size(); i++) {
+            Carte c = cartes.get(i);
             if (c.getCouleur() == null || premiere.getCouleur() == null || c.getCouleur() != premiere.getCouleur()) {
                 memeCouleur = false;
             }
@@ -161,10 +163,16 @@ public class Simple implements Strategie {
             if (c.getValeur() > 0) {
                 if (c.getValeur() < min) min = c.getValeur();
                 if (c.getValeur() > max) max = c.getValeur();
+                for (int j = i + 1; j < cartes.size(); j++) {
+                    if (cartes.get(j).getValeur() == c.getValeur()) {
+                        valeursDistinctes = false;
+                        break;
+                    }
+                }
             }
         }
 
-        boolean suitePossible = min != Integer.MAX_VALUE && (max - min) <= 2 && !memeValeur;
+        boolean suitePossible = min != Integer.MAX_VALUE && (max - min) <= 2 && valeursDistinctes && !memeValeur;
 
         // Barème selon la force de la combinaison visée
         int bonus = 0;

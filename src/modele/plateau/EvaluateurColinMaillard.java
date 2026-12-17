@@ -97,7 +97,7 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
             if (cmp < 0) {
                 return joueur2;
             }
-            return borne.getPremierComplet();
+            return (borne.getPremierComplet() != null) ? borne.getPremierComplet() : joueur1;
         }
 
         // Si un seul côté est plein on vérifie si l'adversaire peut encore dépasser la somme
@@ -144,7 +144,7 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
 
         List<Integer> valeursDisponibles = getValeursClanDisponibles(cartesVisibles);
         Parametre param = Parametre.getParametre();
-        if (param.estVarianteActive() || param.estExtensionActive()) {
+        if (param.estVarianteActive()) {
             boolean dejaJoker = false;
             for (Carte c : campCible) {
                 if (c instanceof Tactique t && t.getCapacite() == CapaciteTactique.JOKER) {
@@ -152,15 +152,18 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
                     break;
                 }
             }
-            int jokersVisibles = 0;
-            if (cartesVisibles != null) {
-                for (Carte c : cartesVisibles) {
-                    if (c instanceof Tactique t && t.getCapacite() == CapaciteTactique.JOKER) {
-                        jokersVisibles++;
-                    }
-                }
+            if (!dejaJoker && compterTactiqueVisible(cartesVisibles, CapaciteTactique.JOKER) < 2) {
+                valeursDisponibles.add(9);
             }
-            if (!dejaJoker && jokersVisibles < 2) {
+            if (compterTactiqueVisible(cartesVisibles, CapaciteTactique.ESPION) == 0) {
+                valeursDisponibles.add(7);
+            }
+            if (compterTactiqueVisible(cartesVisibles, CapaciteTactique.PORTE_BOUCLIER) == 0) {
+                valeursDisponibles.add(3);
+            }
+        }
+        if (param.estExtensionActive()) {
+            if (compterTactiqueVisible(cartesVisibles, CapaciteTactique.CHAMPION) == 0) {
                 valeursDisponibles.add(9);
             }
         }
@@ -176,6 +179,18 @@ public class EvaluateurColinMaillard implements VisiteurBorne, Serializable {
             ajoutMax += (placesRestantes - nbPris) * 9;
         }
         return sommeActuelle + ajoutMax;
+    }
+
+    private int compterTactiqueVisible(List<Carte> cartesVisibles, CapaciteTactique capacite) {
+        int nb = 0;
+        if (cartesVisibles != null) {
+            for (Carte c : cartesVisibles) {
+                if (c instanceof Tactique t && t.getCapacite() == capacite) {
+                    nb++;
+                }
+            }
+        }
+        return nb;
     }
 
     private List<Integer> getValeursClanDisponibles(List<Carte> cartesVisibles) {

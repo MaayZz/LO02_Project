@@ -121,8 +121,11 @@ public class Manche implements Serializable {
         }
 
         // Retrait de la main et pose sur le plateau
+        boolean aJoueChasseurDeTete = false;
         if (carteChoisie != null) {
             this.passesConsecutives = 0;
+            aJoueChasseurDeTete = carteChoisie.estTactique()
+                    && ((Tactique) carteChoisie).getCapacite() == CapaciteTactique.CHASSEUR_DE_TETE;
             if (!joueurActif.retirerCarte(carteChoisie)) {
                 throw new IllegalStateException(
                         "La carte choisie n'est pas présente dans la main de " + joueurActif.getNom());
@@ -137,16 +140,24 @@ public class Manche implements Serializable {
             return gererPassageTour(joueurActif);
         }
 
-        // Vérification des bornes et de la victoire
+        // Vérification des bornes et de la victoire (priorité au joueur actif)
         verifierRevendications();
 
-        this.vainqueur = plateau.determinerVainqueur(joueur1, joueur2);
+        if (plateau.aGagne(joueurActif)) {
+            this.vainqueur = joueurActif;
+        } else if (plateau.aGagne(adversaire)) {
+            this.vainqueur = adversaire;
+        } else {
+            this.vainqueur = null;
+        }
         if (this.vainqueur != null) {
             return true;
         }
 
-        // Pioche en fin de tour puis changement de joueur
-        piocherCarteFinDeTour(joueurActif);
+        // Pioche en fin de tour puis changement de joueur (Chasseur de Tête gère déjà sa pioche)
+        if (!aJoueChasseurDeTete) {
+            piocherCarteFinDeTour(joueurActif);
+        }
 
         indexJoueurCourant = (indexJoueurCourant == 1) ? 2 : 1;
         return false;

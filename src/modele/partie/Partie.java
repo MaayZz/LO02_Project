@@ -38,6 +38,7 @@ public class Partie implements Serializable {
     private final Parametre parametre;
     private String cheminSauvegarde;
     private transient VueConsole vue;
+    private transient boolean partieInterrompue;
 
     /**
      * Crée une partie par défaut en 1 manche gagnante
@@ -63,6 +64,7 @@ public class Partie implements Serializable {
         this.manches = new ArrayList<>();
         this.parametre = Parametre.getParametre();
         this.vue = (vue != null) ? vue : new VueConsole();
+        this.partieInterrompue = false;
     }
 
     private VueConsole getVue() {
@@ -108,13 +110,18 @@ public class Partie implements Serializable {
 
         boolean strategieSimple = v.demanderConfirmation("Utiliser la stratégie Simple (sinon Aléatoire)");
         Strategie strategie = strategieSimple ? new Simple() : new Aleatoire();
-        return new Virtuel("Bot " + index + " (" + (strategieSimple ? "Simple" : "Aléatoire") + ")", strategie);
+        String nomBot = "Bot " + index + " (" + (strategieSimple ? "Simple" : "Aléatoire") + ")";
+        if (index == 2 && joueur1 != null && nomBot.equalsIgnoreCase(joueur1.getNom())) {
+            nomBot = nomBot + " #2";
+        }
+        return new Virtuel(nomBot, strategie);
     }
 
     /**
      * Lance la boucle des manches jusqu'à la victoire finale ou la sortie du joueur
      */
     public void demarrerPartie() {
+        this.partieInterrompue = false;
         VueConsole v = getVue();
         if (joueur1 == null || joueur2 == null) {
             configurerPartie();
@@ -193,6 +200,7 @@ public class Partie implements Serializable {
                         sauvegarderPartie(this.cheminSauvegarde);
                     }
                     v.afficherMessage("Partie arretee. A bientot !");
+                    this.partieInterrompue = true;
                     return;
                 }
 
@@ -299,6 +307,46 @@ public class Partie implements Serializable {
             vueLocale.afficherErreur("Impossible de charger la partie : " + e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Indique si la partie a été interrompue en cours de route par le joueur
+     * @return true si le joueur a demandé à quitter avant la fin
+     */
+    public boolean estInterrompue() {
+        return partieInterrompue;
+    }
+
+    /**
+     * Crée une nouvelle partie vierge reprenant les mêmes paramètres et joueurs
+     * @param vueExistante vue console à réutiliser
+     * @return nouvelle partie prête à démarrer
+     */
+    public Partie creerRevanche(VueConsole vueExistante) {
+        VueConsole vueLocale = (vueExistante != null) ? vueExistante : getVue();
+        Partie nouvelle = new Partie(this.nbreMancheGagnante, vueLocale);
+        nouvelle.joueur1 = clonerJoueurPourRevanche(this.joueur1, vueLocale);
+        nouvelle.joueur2 = clonerJoueurPourRevanche(this.joueur2, vueLocale);
+        return nouvelle;
+    }
+
+    private static Joueur clonerJoueurPourRevanche(Joueur original, VueConsole vueLocale) {
+        if (original instanceof Physique) {
+            return new Physique(original.getNom(), vueLocale);
+        }
+        if (original instanceof Virtuel v) {
+            Strategie s = v.getStrategie();
+            Strategie nouvelleStrategie;
+            if (s instanceof Simple) {
+                nouvelleStrategie = new Simple();
+            } else if (s instanceof Aleatoire) {
+                nouvelleStrategie = new Aleatoire();
+            } else {
+                nouvelleStrategie = s;
+            }
+            return new Virtuel(v.getNom(), nouvelleStrategie);
+        }
+        throw new IllegalStateException("Type de joueur non pris en charge : " + original.getClass().getName());
     }
 
     /**
@@ -416,6 +464,47 @@ public class Partie implements Serializable {
             partie.configurerPartie();
         }
 
-        partie.demarrerPartie();
+        boolean continuer = true;
+        while (continuer) {
+            partie.demarrerPartie();
+            if (partie.estInterrompue()) {
+                break;
+            }
+
+            boolean choixValide = false;
+            while (!choixValide) {
+                int choix = vue.demanderMenuFinPartie();
+                switch (choix) {
+                    case 1:
+                        partie = partie.creerRevanche(vue);
+                        choixValide = true;
+                        break;
+                    case 2:
+                        partie = new Partie(1, vue);
+                        partie.configurerPartie();
+                        choixValide = true;
+                        break;
+                    case 3: {
+                        List<File> sauvegardes = listerSauvegardes();
+                        File fichierChoisi = vue.demanderChoixSauvegarde(sauvegardes);
+                        if (fichierChoisi != null) {
+                            Partie chargee = chargerPartie(fichierChoisi.getPath(), vue);
+                            if (chargee != null) {
+                                partie = chargee;
+                                choixValide = true;
+                            }
+                        }
+                        break;
+                    }
+                    case 4:
+                        vue.afficherMessage("A bientot !");
+                        continuer = false;
+                        choixValide = true;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
     }
 }

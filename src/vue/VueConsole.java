@@ -3,8 +3,11 @@ package vue;
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Scanner;
+import modele.cartes.CapaciteTactique;
 import modele.cartes.Carte;
 import modele.cartes.Couleur;
 import modele.cartes.Tactique;
@@ -13,12 +16,31 @@ import modele.plateau.Borne;
 import modele.plateau.Plateau;
 
 /**
- * Interface en ligne de commande pour afficher le jeu et lire les choix du joueur
+ * Interface en ligne de commande pour afficher le jeu en couleurs et lire les choix du joueur
  */
 public class VueConsole {
-    private static final int LARGEUR_COL_BORNE = 7;
+    private static final int LARGEUR_COL_BORNE = 5;
     private static final int LARGEUR_COL_CAMP = 26;
     private static final int LARGEUR_COL_ETAT = 20;
+    private static final int LARGEUR_CADRE = 88; // Correspond à la largeur totale du plateau (90 avec bordures)
+
+    private static final String RESET = "\u001B[0m";
+    private static final String GRAS = "\u001B[1m";
+    private static final String DIM = "\u001B[2m";
+
+    private static final String COULEUR_ROUGE = "\u001B[38;5;196m";
+    private static final String COULEUR_BLEU = "\u001B[38;5;33m";
+    private static final String COULEUR_VERT = "\u001B[38;5;34m";
+    private static final String COULEUR_JAUNE = "\u001B[38;5;178m";
+    private static final String COULEUR_VIOLET = "\u001B[38;5;135m";
+    private static final String COULEUR_MARRON = "\u001B[38;5;130m";
+
+    private static final String COULEUR_TACTIQUE = "\u001B[1;36m";
+    private static final String COULEUR_SUCCES = "\u001B[1;32m";
+    private static final String COULEUR_ERREUR = "\u001B[1;31m";
+    private static final String COULEUR_ACCENT = "\u001B[38;5;208m";
+    private static final String COULEUR_J1 = "\u001B[1;32m";
+    private static final String COULEUR_J2 = "\u001B[1;35m";
 
     private final Scanner scanner;
 
@@ -50,24 +72,40 @@ public class VueConsole {
      * @param pauseMs pause en millisecondes
      */
     public void afficherEtape(String message, int pauseMs) {
-        System.out.println(message);
+        if (message == null) {
+            System.out.println();
+        } else if (message.contains("revendiquee") || message.contains("Gagnant de la manche")) {
+            System.out.println(COULEUR_SUCCES + "  ★ " + message + RESET);
+        } else if (message.startsWith("Au tour de :")) {
+            System.out.println(COULEUR_TACTIQUE + "▶ " + message + RESET);
+        } else if (message.contains("Blocage mutuel")) {
+            System.out.println(COULEUR_ACCENT + "  ! " + message + RESET);
+        } else if (message.trim().startsWith("===")) {
+            System.out.println(GRAS + message + RESET);
+        } else {
+            System.out.println("  " + message);
+        }
         pause(pauseMs);
     }
 
     /**
-     * Affiche le titre du jeu en ASCII au démarrage
+     * Affiche le titre du jeu au démarrage
      */
     public void afficherBanniere() {
-        System.out.println("+==================================================================+");
-        System.out.println("|                         SCHOTTEN TOTTEN                          |");
-        System.out.println("+==================================================================+");
+        String barre = repeter('─', LARGEUR_CADRE);
+        System.out.println();
+        System.out.println(COULEUR_TACTIQUE + "╭" + barre + "╮" + RESET);
+        System.out.println(COULEUR_TACTIQUE + "│" + RESET
+                + centrerTexteAnsi(GRAS + "SCHOTTEN TOTTEN" + RESET, LARGEUR_CADRE)
+                + COULEUR_TACTIQUE + "│" + RESET);
+        System.out.println(COULEUR_TACTIQUE + "╰" + barre + "╯" + RESET);
     }
 
     /**
      * Affiche une ligne de séparation entre deux tours
      */
     public void afficherSeparateur() {
-        System.out.println("+------------------------------------------------------------------+");
+        System.out.println(DIM + repeter('─', LARGEUR_CADRE + 2) + RESET);
     }
 
     /**
@@ -79,7 +117,7 @@ public class VueConsole {
     }
 
     /**
-     * Affiche le plateau complet en tableau ASCII avec les scores et les pioches
+     * Affiche le plateau complet en tableau Unicode avec couleurs, scores et pioches
      * @param plateau plateau de jeu
      * @param j1 premier joueur
      * @param j2 deuxième joueur
@@ -94,74 +132,142 @@ public class VueConsole {
         String nomJ1 = (j1 != null) ? j1.getNom() : "Joueur 1";
         String nomJ2 = (j2 != null) ? j2.getNom() : "Joueur 2";
 
-        String ligneBord = "+" + repeter('-', LARGEUR_COL_BORNE + 2)
-                + "+" + repeter('-', LARGEUR_COL_CAMP + 2)
-                + "+" + repeter('-', LARGEUR_COL_ETAT + 2)
-                + "+" + repeter('-', LARGEUR_COL_CAMP + 2) + "+";
-
         System.out.println();
-        System.out.println(ligneBord);
-        System.out.println("| " + ajusterTexte("Borne", LARGEUR_COL_BORNE)
-                + " | " + ajusterTexte(nomJ1, LARGEUR_COL_CAMP)
-                + " | " + ajusterTexte("Etat", LARGEUR_COL_ETAT)
-                + " | " + ajusterTexte(nomJ2, LARGEUR_COL_CAMP) + " |");
-        System.out.println(ligneBord);
+        if (j1 != null && j2 != null) {
+            afficherBandeauEtat(j1, j2, taillePiocheClan, taillePiocheTactique);
+        }
+
+        String haut = DIM + "┌" + repeter('─', LARGEUR_COL_BORNE + 2)
+                + "┬" + repeter('─', LARGEUR_COL_CAMP + 2)
+                + "┬" + repeter('─', LARGEUR_COL_ETAT + 2)
+                + "┬" + repeter('─', LARGEUR_COL_CAMP + 2) + "┐" + RESET;
+        String milieu = DIM + "├" + repeter('─', LARGEUR_COL_BORNE + 2)
+                + "┼" + repeter('─', LARGEUR_COL_CAMP + 2)
+                + "┼" + repeter('─', LARGEUR_COL_ETAT + 2)
+                + "┼" + repeter('─', LARGEUR_COL_CAMP + 2) + "┤" + RESET;
+        String bas = DIM + "└" + repeter('─', LARGEUR_COL_BORNE + 2)
+                + "┴" + repeter('─', LARGEUR_COL_CAMP + 2)
+                + "┴" + repeter('─', LARGEUR_COL_ETAT + 2)
+                + "┴" + repeter('─', LARGEUR_COL_CAMP + 2) + "┘" + RESET;
+        String sep = DIM + "│" + RESET;
+
+        System.out.println(haut);
+        System.out.println(sep + " " + ajusterTexteAnsi(GRAS + "Borne" + RESET, LARGEUR_COL_BORNE)
+                + " " + sep + " " + ajusterTexteAnsi(COULEUR_J1 + tronquerTexte(nomJ1, LARGEUR_COL_CAMP) + RESET, LARGEUR_COL_CAMP)
+                + " " + sep + " " + ajusterTexteAnsi(GRAS + "Etat" + RESET, LARGEUR_COL_ETAT)
+                + " " + sep + " " + ajusterTexteAnsi(COULEUR_J2 + tronquerTexte(nomJ2, LARGEUR_COL_CAMP) + RESET, LARGEUR_COL_CAMP)
+                + " " + sep);
+        System.out.println(milieu);
 
         for (Borne borne : plateau.getBornes()) {
-            String colBorne = "B" + borne.getNumero() + " (" + borne.getCapaciteMax() + ")";
-            String colJ1 = formaterCartesCamp(borne.getCartesJoueur1());
-            String colJ2 = formaterCartesCamp(borne.getCartesJoueur2());
-            String colEtat = borne.estRevendiquee()
-                    ? "Gagnee: " + borne.getProprietaire().getNom()
-                    : (borne.estColinMaillard() ? "Libre [CM]" : "Libre");
+            String colBorne = centrerTexteAnsi(GRAS + "B" + borne.getNumero() + RESET, LARGEUR_COL_BORNE);
+            String colJ1 = formaterCartesCamp(borne.getCartesJoueur1(), borne.getCapaciteMax());
+            String colJ2 = formaterCartesCamp(borne.getCartesJoueur2(), borne.getCapaciteMax());
+            String colEtat = formaterEtatBorne(borne, j1, j2);
 
-            System.out.println("| " + ajusterTexte(colBorne, LARGEUR_COL_BORNE)
-                    + " | " + ajusterTexte(colJ1, LARGEUR_COL_CAMP)
-                    + " | " + ajusterTexte(colEtat, LARGEUR_COL_ETAT)
-                    + " | " + ajusterTexte(colJ2, LARGEUR_COL_CAMP) + " |");
+            System.out.println(sep + " " + ajusterTexteAnsi(colBorne, LARGEUR_COL_BORNE)
+                    + " " + sep + " " + ajusterTexteAnsi(colJ1, LARGEUR_COL_CAMP)
+                    + " " + sep + " " + ajusterTexteAnsi(colEtat, LARGEUR_COL_ETAT)
+                    + " " + sep + " " + ajusterTexteAnsi(colJ2, LARGEUR_COL_CAMP)
+                    + " " + sep);
         }
-        System.out.println(ligneBord);
+        System.out.println(bas);
 
-        if (j1 != null && j2 != null) {
-            StringBuilder infos = new StringBuilder();
-            infos.append("Scores : ").append(j1.getNom()).append(" ").append(j1.getScore())
-                    .append(" | ").append(j2.getNom()).append(" ").append(j2.getScore());
-            if (taillePiocheClan >= 0) {
-                infos.append("   ||   Pioche Clan : ").append(taillePiocheClan);
-            }
-            if (taillePiocheTactique >= 0) {
-                infos.append(" | Pioche Tactique : ").append(taillePiocheTactique);
-            }
-            System.out.println(infos);
-        }
         List<Carte> defausse = plateau.getDefausse();
         if (!defausse.isEmpty()) {
-            System.out.println("Defausse (" + defausse.size() + ") : " + formaterCartesCamp(defausse));
+            System.out.println("  " + DIM + "Defausse (" + defausse.size() + ") : " + RESET
+                    + formaterCartesCamp(defausse));
         }
+        System.out.println();
+    }
+
+    private void afficherBandeauEtat(Joueur j1, Joueur j2, int taillePiocheClan, int taillePiocheTactique) {
+        StringBuilder contenu = new StringBuilder();
+        contenu.append(" ")
+                .append(COULEUR_J1).append(tronquerTexte(j1.getNom(), 17)).append(RESET)
+                .append(" : ").append(GRAS).append(j1.getScore()).append(" pts").append(RESET)
+                .append(DIM).append("  -  ").append(RESET)
+                .append(COULEUR_J2).append(tronquerTexte(j2.getNom(), 17)).append(RESET)
+                .append(" : ").append(GRAS).append(j2.getScore()).append(" pts").append(RESET);
+
+        if (taillePiocheClan >= 0) {
+            contenu.append(DIM).append("  │  ").append(RESET)
+                    .append("Pioche Clan : ").append(GRAS).append(taillePiocheClan).append(RESET);
+        }
+        if (taillePiocheTactique >= 0) {
+            contenu.append(DIM).append("  │  ").append(RESET)
+                    .append("Tactique : ").append(COULEUR_TACTIQUE).append(taillePiocheTactique).append(RESET);
+        }
+
+        String barre = repeter('─', LARGEUR_CADRE);
+        System.out.println(DIM + "╭" + barre + "╮" + RESET);
+        System.out.println(DIM + "│" + RESET + ajusterTexteAnsi(contenu.toString(), LARGEUR_CADRE) + DIM + "│" + RESET);
+        System.out.println(DIM + "╰" + barre + "╯" + RESET);
+    }
+
+    private String formaterEtatBorne(Borne borne, Joueur j1, Joueur j2) {
+        if (borne.estRevendiquee()) {
+            Joueur prop = borne.getProprietaire();
+            String couleurProp = (j1 != null && prop.equals(j1))
+                    ? COULEUR_J1
+                    : ((j2 != null && prop.equals(j2)) ? COULEUR_J2 : COULEUR_SUCCES);
+            String nom = tronquerTexte(prop.getNom(), LARGEUR_COL_ETAT - 2);
+            return couleurProp + "★ " + nom + RESET;
+        }
+        boolean cm = borne.estColinMaillard();
+        boolean boue = borne.getCapaciteMax() > 3;
+        if (cm && boue) {
+            return DIM + "Libre " + RESET + COULEUR_ACCENT + "[CM/Boue]" + RESET;
+        }
+        if (cm) {
+            return DIM + "Libre " + RESET + COULEUR_ACCENT + "[CM]" + RESET;
+        }
+        if (boue) {
+            return DIM + "Libre " + RESET + COULEUR_ACCENT + "[Boue]" + RESET;
+        }
+        return DIM + "Libre" + RESET;
     }
 
     /**
-     * Affiche les cartes actuellement en main du joueur
+     * Affiche les cartes actuellement en main du joueur avec codes couleur et rappels tactiques
      * @param joueur joueur concerné
      */
     public void afficherMain(Joueur joueur) {
         if (joueur == null) {
             return;
         }
-        System.out.println("Main de " + joueur.getNom() + " :");
         List<Carte> cartes = joueur.getMain().getCartes();
+        System.out.println(GRAS + "  Main de " + joueur.getNom() + RESET
+                + DIM + " (" + cartes.size() + " carte" + (cartes.size() > 1 ? "s" : "") + ") :" + RESET);
         if (cartes.isEmpty()) {
-            System.out.println("  (vide)");
+            System.out.println(DIM + "    (vide)" + RESET);
             return;
         }
-        StringBuilder sb = new StringBuilder("  ");
+
+        final int cartesParLigne = 3;
+        final int largeurColMain = 28;
+        StringBuilder ligne = new StringBuilder("    ");
+        Set<CapaciteTactique> tactiquesEnMain = new LinkedHashSet<>();
+
         for (int i = 0; i < cartes.size(); i++) {
-            sb.append("[").append(i + 1).append("] ").append(cartes.get(i));
-            if (i < cartes.size() - 1) {
-                sb.append("   ");
+            Carte c = cartes.get(i);
+            if (c instanceof Tactique t) {
+                tactiquesEnMain.add(t.getCapacite());
+            }
+            String etiquette = DIM + "[" + (i + 1) + "] " + RESET + formaterCarteMain(c);
+            if ((i + 1) % cartesParLigne == 0 || i == cartes.size() - 1) {
+                ligne.append(etiquette);
+                System.out.println(ligne);
+                ligne = new StringBuilder("    ");
+            } else {
+                ligne.append(ajusterTexteAnsi(etiquette, largeurColMain));
             }
         }
-        System.out.println(sb);
+
+        for (CapaciteTactique cap : tactiquesEnMain) {
+            System.out.println("    " + COULEUR_TACTIQUE + "↳ " + cap.getNom() + RESET
+                    + DIM + " : " + cap.getDescription() + RESET);
+        }
     }
 
     /**
@@ -177,7 +283,7 @@ public class VueConsole {
      * @param message texte de l'erreur
      */
     public void afficherErreur(String message) {
-        System.out.println("[Erreur] " + message);
+        System.out.println(COULEUR_ERREUR + "[Erreur] " + message + RESET);
     }
 
     /**
@@ -185,15 +291,16 @@ public class VueConsole {
      * @param gagnant joueur vainqueur ou null si match nul
      */
     public void afficherVainqueur(Joueur gagnant) {
+        String barre = repeter('─', LARGEUR_CADRE);
+        String msg = (gagnant == null)
+                ? "Match nul."
+                : "★  Victoire de " + gagnant.getNom() + " !  ★";
         System.out.println();
-        System.out.println("+==================================================================+");
-        if (gagnant == null) {
-            System.out.println("|                            Match nul.                            |");
-        } else {
-            String msg = "Victoire de " + gagnant.getNom() + " !";
-            System.out.println("| " + ajusterTexte(msg, 64) + " |");
-        }
-        System.out.println("+==================================================================+");
+        System.out.println(COULEUR_SUCCES + "╭" + barre + "╮" + RESET);
+        System.out.println(COULEUR_SUCCES + "│" + RESET
+                + centrerTexteAnsi(COULEUR_SUCCES + msg + RESET, LARGEUR_CADRE)
+                + COULEUR_SUCCES + "│" + RESET);
+        System.out.println(COULEUR_SUCCES + "╰" + barre + "╯" + RESET);
     }
 
     /**
@@ -215,12 +322,13 @@ public class VueConsole {
         if (joueur == null || joueur.getMain().estVide()) {
             throw new IllegalStateException("La main du joueur est vide.");
         }
+        System.out.println();
         afficherMain(joueur);
         int taille = joueur.getMain().getTaille();
         while (true) {
             String invite = peutPasser
-                    ? "Choisissez une carte (1-" + taille + "), ou 0 pour quitter : "
-                    : "Choisissez une carte (1-" + taille + ") ou 0 pour quitter : ";
+                    ? "  Choisissez une carte (1-" + taille + "), ou 0 pour quitter : "
+                    : "  Choisissez une carte (1-" + taille + ") ou 0 pour quitter : ";
             System.out.print(invite);
             String ligne = scanner.nextLine().trim().toLowerCase();
             if (ligne.equals("0") || ligne.equals("q")) {
@@ -247,7 +355,7 @@ public class VueConsole {
         afficherMain(joueur);
         int taille = joueur.getMain().getTaille();
         while (true) {
-            System.out.print(message + " (1-" + taille + ") : ");
+            System.out.print("  " + message + " (1-" + taille + ") : ");
             int choix = lireEntier();
             if (choix >= 1 && choix <= taille) {
                 return joueur.getMain().getCarte(choix - 1);
@@ -266,14 +374,14 @@ public class VueConsole {
         if (bornes == null || bornes.isEmpty()) {
             throw new IllegalArgumentException("La liste des bornes eligibles ne peut pas etre vide.");
         }
-        System.out.println(message);
+        System.out.println("  " + message);
         for (Borne borne : bornes) {
-            System.out.println("  Borne " + borne.getNumero()
-                    + " | J1: " + formaterCartesCamp(borne.getCartesJoueur1())
-                    + " | J2: " + formaterCartesCamp(borne.getCartesJoueur2()));
+            System.out.println("    " + GRAS + "Borne " + borne.getNumero() + RESET
+                    + DIM + " │ J1: " + RESET + formaterCartesCamp(borne.getCartesJoueur1(), borne.getCapaciteMax())
+                    + DIM + " │ J2: " + RESET + formaterCartesCamp(borne.getCartesJoueur2(), borne.getCapaciteMax()));
         }
         while (true) {
-            System.out.print("Numero de la borne : ");
+            System.out.print("  Numero de la borne : ");
             int numero = lireEntier();
             for (Borne borne : bornes) {
                 if (borne.getNumero() == numero) {
@@ -295,12 +403,12 @@ public class VueConsole {
         if (cartesEligibles == null || cartesEligibles.isEmpty()) {
             throw new IllegalArgumentException("Aucune carte eligible sur la borne.");
         }
-        System.out.println(message + " (Borne " + borne.getNumero() + ")");
+        System.out.println("  " + message + " (Borne " + borne.getNumero() + ")");
         for (int i = 0; i < cartesEligibles.size(); i++) {
-            System.out.println("  [" + (i + 1) + "] " + cartesEligibles.get(i));
+            System.out.println("    " + DIM + "[" + (i + 1) + "] " + RESET + formaterCarteMain(cartesEligibles.get(i)));
         }
         while (true) {
-            System.out.print("Choix de la carte (1-" + cartesEligibles.size() + ") : ");
+            System.out.print("  Choix de la carte (1-" + cartesEligibles.size() + ") : ");
             int choix = lireEntier();
             if (choix >= 1 && choix <= cartesEligibles.size()) {
                 return cartesEligibles.get(choix - 1);
@@ -320,7 +428,7 @@ public class VueConsole {
             throw new IllegalArgumentException("Le plateau ne peut pas etre null.");
         }
         while (true) {
-            System.out.print("Choisissez le numero de la borne (1-9) : ");
+            System.out.print("  Choisissez le numero de la borne (1-9) : ");
             int numero = lireEntier();
             if (numero < 1 || numero > Plateau.NOMBRE_BORNES) {
                 afficherErreur("Numero de borne invalide (attendu entre 1 et 9).");
@@ -349,7 +457,7 @@ public class VueConsole {
             throw new IllegalArgumentException("Le plateau ne peut pas etre null.");
         }
         while (true) {
-            System.out.print("Choisissez le numero d'une borne libre (1-9) : ");
+            System.out.print("  Choisissez le numero d'une borne libre (1-9) : ");
             int numero = lireEntier();
             if (numero < 1 || numero > Plateau.NOMBRE_BORNES) {
                 afficherErreur("Numero de borne invalide (attendu entre 1 et 9).");
@@ -381,7 +489,8 @@ public class VueConsole {
             return 2;
         }
         while (true) {
-            System.out.print("Dans quelle pioche voulez-vous piocher ? (1: Clan, 2: Tactique) : ");
+            System.out.print("  Dans quelle pioche voulez-vous piocher ? (1: Clan, 2: "
+                    + COULEUR_TACTIQUE + "Tactique" + RESET + ") : ");
             int choix = lireEntier();
             if (choix == 1 || choix == 2) {
                 return choix;
@@ -397,11 +506,12 @@ public class VueConsole {
     public Couleur demanderCouleur() {
         Couleur[] couleurs = Couleur.values();
         while (true) {
-            System.out.println("Couleurs disponibles :");
+            System.out.println("  Couleurs disponibles :");
             for (int i = 0; i < couleurs.length; i++) {
-                System.out.println((i + 1) + ". " + couleurs[i].getNom());
+                System.out.println("    " + DIM + (i + 1) + ". " + RESET
+                        + codeCouleur(couleurs[i]) + GRAS + couleurs[i].getNom() + RESET);
             }
-            System.out.print("Choisissez une couleur (1-" + couleurs.length + ") : ");
+            System.out.print("  Choisissez une couleur (1-" + couleurs.length + ") : ");
             int choix = lireEntier();
             if (choix >= 1 && choix <= couleurs.length) {
                 return couleurs[choix - 1];
@@ -418,7 +528,7 @@ public class VueConsole {
      */
     public int demanderValeur(int min, int max) {
         while (true) {
-            System.out.print("Choisissez une valeur (" + min + "-" + max + ") : ");
+            System.out.print("  Choisissez une valeur (" + min + "-" + max + ") : ");
             int valeur = lireEntier();
             if (valeur >= min && valeur <= max) {
                 return valeur;
@@ -469,14 +579,15 @@ public class VueConsole {
             return null;
         }
         SimpleDateFormat formatDate = new SimpleDateFormat("dd/MM/yyyy HH:mm");
-        System.out.println("Sauvegardes disponibles :");
+        System.out.println(GRAS + "  Sauvegardes disponibles :" + RESET);
         for (int i = 0; i < sauvegardes.size(); i++) {
             File fichier = sauvegardes.get(i);
             String date = formatDate.format(new Date(fichier.lastModified()));
-            System.out.println("  [" + (i + 1) + "] " + fichier.getName() + " (" + date + ")");
+            System.out.println("    " + DIM + "[" + (i + 1) + "] " + RESET + fichier.getName()
+                    + DIM + " (" + date + ")" + RESET);
         }
         while (true) {
-            System.out.print("Choisissez une sauvegarde (1-" + sauvegardes.size() + ") ou 0 pour annuler : ");
+            System.out.print("  Choisissez une sauvegarde (1-" + sauvegardes.size() + ") ou 0 pour annuler : ");
             int choix = lireEntier();
             if (choix == 0) {
                 return null;
@@ -485,6 +596,27 @@ public class VueConsole {
                 return sauvegardes.get(choix - 1);
             }
             afficherErreur("Choix invalide. Entrez un nombre entre 1 et " + sauvegardes.size() + ", ou 0 pour annuler.");
+        }
+    }
+
+    /**
+     * Affiche le menu de fin de partie et lit le choix du joueur
+     * @return 1 pour relancer avec les mêmes paramètres, 2 pour nouveaux paramètres, 3 pour charger, 4 pour quitter
+     */
+    public int demanderMenuFinPartie() {
+        System.out.println();
+        System.out.println(GRAS + "Que souhaitez-vous faire ?" + RESET);
+        System.out.println("  " + COULEUR_SUCCES + "[1]" + RESET + " Relancer avec les memes parametres");
+        System.out.println("  " + COULEUR_TACTIQUE + "[2]" + RESET + " Relancer avec de nouveaux parametres");
+        System.out.println("  " + COULEUR_ACCENT + "[3]" + RESET + " Charger une partie");
+        System.out.println("  " + DIM + "[4]" + RESET + " Quitter");
+        while (true) {
+            System.out.print("Votre choix (1-4) : ");
+            int choix = lireEntier();
+            if (choix >= 1 && choix <= 4) {
+                return choix;
+            }
+            afficherErreur("Choix invalide. Entrez un nombre entre 1 et 4.");
         }
     }
 
@@ -502,13 +634,29 @@ public class VueConsole {
 
     private String formaterCartesCamp(List<Carte> cartes) {
         if (cartes.isEmpty()) {
-            return "-";
+            return DIM + "-" + RESET;
         }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < cartes.size(); i++) {
             sb.append(formaterCarteCourte(cartes.get(i)));
             if (i < cartes.size() - 1) {
-                sb.append(", ");
+                sb.append(DIM).append(", ").append(RESET);
+            }
+        }
+        return sb.toString();
+    }
+
+    private String formaterCartesCamp(List<Carte> cartes, int capaciteMax) {
+        String sep = (capaciteMax >= 4) ? " " : "  ";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < capaciteMax; i++) {
+            if (i > 0) {
+                sb.append(sep);
+            }
+            if (i < cartes.size()) {
+                sb.append(formaterCarteCourte(cartes.get(i)));
+            } else {
+                sb.append(DIM).append("·").append(RESET);
             }
         }
         return sb.toString();
@@ -518,28 +666,108 @@ public class VueConsole {
         if (!carte.estTactique()) {
             String nomCouleur = carte.getCouleur().getNom();
             String abrev = nomCouleur.length() >= 3 ? nomCouleur.substring(0, 3) : nomCouleur;
-            return carte.getValeur() + " " + abrev;
+            return codeCouleur(carte.getCouleur()) + GRAS + carte.getValeur() + " " + abrev + RESET;
         }
         Tactique t = (Tactique) carte;
-        return t.getCapacite().getNom();
+        return COULEUR_TACTIQUE + formaterNomTactiqueCourt(t.getCapacite()) + RESET;
     }
 
-    private String ajusterTexte(String texte, int largeur) {
+    private String formaterCarteMain(Carte carte) {
+        if (!carte.estTactique()) {
+            return codeCouleur(carte.getCouleur()) + GRAS
+                    + carte.getValeur() + " " + carte.getCouleur().getNom() + RESET;
+        }
+        Tactique t = (Tactique) carte;
+        return COULEUR_TACTIQUE + "★ " + t.getCapacite().getNom() + RESET;
+    }
+
+    private String formaterNomTactiqueCourt(CapaciteTactique capacite) {
+        switch (capacite) {
+            case JOKER:
+                return "★Joker";
+            case ESPION:
+                return "★Espion";
+            case PORTE_BOUCLIER:
+                return "★Boucl";
+            case CHAMPION:
+                return "★Champ";
+            default:
+                return "★" + capacite.getNom();
+        }
+    }
+
+    private String codeCouleur(Couleur couleur) {
+        if (couleur == null) {
+            return "";
+        }
+        switch (couleur) {
+            case ROUGE:
+                return COULEUR_ROUGE;
+            case BLEU:
+                return COULEUR_BLEU;
+            case VERT:
+                return COULEUR_VERT;
+            case JAUNE:
+                return COULEUR_JAUNE;
+            case VIOLET:
+                return COULEUR_VIOLET;
+            case MARRON:
+                return COULEUR_MARRON;
+            default:
+                return "";
+        }
+    }
+
+    private String retirerAnsi(String texte) {
         if (texte == null) {
-            texte = "";
+            return "";
         }
-        if (texte.length() > largeur) {
-            return texte.substring(0, largeur - 3) + "...";
+        return texte.replaceAll("\u001B\\[[0-9;]*m", "");
+    }
+
+    private int longueurVisible(String texte) {
+        return retirerAnsi(texte).length();
+    }
+
+    private String tronquerTexte(String texte, int largeur) {
+        if (texte == null) {
+            return "";
         }
-        StringBuilder sb = new StringBuilder(texte);
-        while (sb.length() < largeur) {
-            sb.append(' ');
+        if (texte.length() <= largeur) {
+            return texte;
         }
-        return sb.toString();
+        if (largeur <= 3) {
+            return texte.substring(0, Math.max(0, largeur));
+        }
+        return texte.substring(0, largeur - 3) + "...";
+    }
+
+    private String ajusterTexteAnsi(String texteAnsi, int largeur) {
+        if (texteAnsi == null) {
+            texteAnsi = "";
+        }
+        int visible = longueurVisible(texteAnsi);
+        if (visible > largeur) {
+            return tronquerTexte(retirerAnsi(texteAnsi), largeur);
+        }
+        if (visible == largeur) {
+            return texteAnsi;
+        }
+        return texteAnsi + repeter(' ', largeur - visible);
+    }
+
+    private String centrerTexteAnsi(String texteAnsi, int largeur) {
+        int visible = longueurVisible(texteAnsi);
+        if (visible >= largeur) {
+            return ajusterTexteAnsi(texteAnsi, largeur);
+        }
+        int gauche = (largeur - visible) / 2;
+        int droite = largeur - visible - gauche;
+        return repeter(' ', gauche) + texteAnsi + repeter(' ', droite);
     }
 
     private String repeter(char c, int fois) {
-        StringBuilder sb = new StringBuilder(fois);
+        StringBuilder sb = new StringBuilder(Math.max(0, fois));
         for (int i = 0; i < fois; i++) {
             sb.append(c);
         }
